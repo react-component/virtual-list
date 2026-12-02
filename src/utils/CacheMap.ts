@@ -14,16 +14,21 @@ class CacheMap {
     this.maps = Object.create(null);
   }
 
-  set(key: React.Key, value: number) {
-    // Record prev value
-    this.diffRecords.set(key, this.maps[key as string]);
+  private getInternalKey(key: React.Key): string {
+    return `${typeof key}_${String(key)}`;
+  }
 
-    this.maps[key as string] = value;
+  set(key: React.Key, value: number) {
+    const internalKey = this.getInternalKey(key);
+    // Record prev value
+    this.diffRecords.set(key, this.maps[internalKey]);
+
+    this.maps[internalKey] = value;
     this.id += 1;
   }
 
   get(key: React.Key) {
-    return this.maps[key as string];
+    return this.maps[this.getInternalKey(key)];
   }
 
   /**
