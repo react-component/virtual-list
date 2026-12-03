@@ -1,5 +1,6 @@
 import React from 'react';
 import { render, fireEvent, act } from '@testing-library/react';
+import { _rs as onLibResize } from '@rc-component/resize-observer/lib/utils/observerUtil';
 import List, { type ListRef } from '../src';
 import { spyElementPrototypes } from '@rc-component/util/lib/test/domHook';
 
@@ -174,7 +175,7 @@ describe('List.nativeScroll', () => {
     expect(listRef.current?.getScrollInfo().x).toBe(-60);
   });
 
-  it('keeps bottom scrollTop aligned with clientHeight', () => {
+  it('keeps bottom scrollTop aligned with clientHeight', async () => {
     // Horizontal scrollbar: clientHeight smaller than props.height / offsetHeight
     clientHeightValue = 94;
     offsetHeightValue = 100;
@@ -197,6 +198,11 @@ describe('List.nativeScroll', () => {
     // scrollHeight mock 2000 -> max = 2000 - 94
     const bottomTop = 2000 - 94;
 
+    await act(async () => {
+      onLibResize([{ target: holder } as ResizeObserverEntry]);
+      await Promise.resolve();
+    });
+
     act(() => {
       scrollMock.scrollTop = bottomTop;
       fireEvent.scroll(holder);
@@ -204,5 +210,38 @@ describe('List.nativeScroll', () => {
 
     const last = onVirtualScroll.mock.calls[onVirtualScroll.mock.calls.length - 1][0];
     expect(last.y).toBe(bottomTop);
+  });
+
+  it('simulated mode does not reset offsetLeft on vertical scroll', () => {
+    const onVirtualScroll = jest.fn();
+    const listRef = React.createRef<ListRef>();
+    const { container } = render(
+      <List
+        nativeScroll={false}
+        ref={listRef}
+        data={genData(100)}
+        height={100}
+        itemHeight={20}
+        itemKey="id"
+        scrollWidth={500}
+        onVirtualScroll={onVirtualScroll}
+      >
+        {(item) => <div>{item.id}</div>}
+      </List>,
+    );
+
+    act(() => {
+      listRef.current?.scrollTo({ left: 90 });
+    });
+    expect(listRef.current?.getScrollInfo().x).toBe(90);
+
+    const holder = container.querySelector('.rc-virtual-list-holder') as HTMLElement;
+    act(() => {
+      scrollMock.scrollTop = 40;
+      scrollMock.scrollLeft = 0;
+      fireEvent.scroll(holder);
+    });
+
+    expect(listRef.current?.getScrollInfo().x).toBe(90);
   });
 });

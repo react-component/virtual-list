@@ -30,6 +30,43 @@ const ScrollStyle: React.CSSProperties = {
   overflowAnchor: 'none',
 };
 
+/**
+ * True when the touch started on an inner native scrollport that can still move
+ * in the gesture direction, so the outer simulated list must not steal the gesture.
+ */
+function isTouchableInnerNativeScroll(
+  listEle: HTMLElement | null,
+  target: EventTarget | null,
+  isHorizontal: boolean,
+  delta: number,
+): boolean {
+  if (!listEle || !(target instanceof Element)) {
+    return false;
+  }
+
+  let node: Element | null = target;
+  while (node && node !== listEle) {
+    if (node instanceof HTMLElement) {
+      const style = getComputedStyle(node);
+      const overflow = isHorizontal ? style.overflowX : style.overflowY;
+
+      if (overflow === 'auto' || overflow === 'scroll') {
+        if (isHorizontal) {
+          const max = node.scrollWidth - node.clientWidth;
+          const left = Math.abs(node.scrollLeft);
+          return (delta < 0 && left > 0) || (delta > 0 && left < max);
+        }
+
+        const max = node.scrollHeight - node.clientHeight;
+        return (delta < 0 && node.scrollTop > 0) || (delta > 0 && node.scrollTop < max);
+      }
+    }
+    node = node.parentElement;
+  }
+
+  return false;
+}
+
 export interface ScrollInfo {
   x: number;
   y: number;
@@ -406,12 +443,15 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
     }
   }
 
-  // Native / fallback: sync virtual window from DOM scrollTop / scrollLeft
+  // Native / fallback: sync virtual window from DOM scrollTop / scrollLeft.
+  // Simulated mode keeps horizontal offset in React state (marginLeft); holder.scrollLeft stays 0,
+  // so vertical scroll events must not sync x from the DOM or they wipe offsetLeft.
   function onFallbackScroll(e: React.UIEvent<HTMLDivElement>) {
     const target = e.currentTarget;
     const { scrollTop: newScrollTop, scrollLeft: newScrollLeft } = target;
     const nextTop = keepInRange(newScrollTop);
-    const nextLeft = scrollWidth ? keepInHorizontalRange(Math.abs(newScrollLeft)) : offsetLeft;
+    const nextLeft =
+      scrollWidth && nativeScroll ? keepInHorizontalRange(Math.abs(newScrollLeft)) : offsetLeft;
 
     if (nextTop !== offsetTop) {
       if (nativeScroll) {
@@ -421,7 +461,7 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
       }
     }
 
-    if (scrollWidth && nextLeft !== offsetLeft) {
+    if (scrollWidth && nativeScroll && nextLeft !== offsetLeft) {
       setOffsetLeft(nextLeft);
     }
 
@@ -479,6 +519,13 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
     const event = e as TouchEvent & {
       _virtualHandled?: boolean;
     };
+
+    // Nested nativeScroll lists: do not preventDefault / scroll outer while inner can still move
+    if (
+      isTouchableInnerNativeScroll(componentRef.current, event?.target ?? null, isHorizontal, delta)
+    ) {
+      return false;
+    }
 
     if (originScroll(isHorizontal, delta, smoothOffset)) {
       return false;
