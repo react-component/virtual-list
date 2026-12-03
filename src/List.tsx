@@ -68,6 +68,13 @@ export interface ListProps<T> extends Omit<React.HTMLAttributes<any>, 'children'
    */
   scrollWidth?: number;
 
+  /**
+   * Use native overflow scrolling (`overflow: auto` + `scrollTop`/`scrollLeft`).
+   * Default `false` keeps the simulated scrollbar + wheel path for compatibility.
+   * Set `true` for real dual-axis native scroll (no custom ScrollBar / marginLeft fake x-scroll).
+   */
+  nativeScroll?: boolean;
+
   styles?: {
     horizontalScrollBar?: React.CSSProperties;
     horizontalScrollBarThumb?: React.CSSProperties;
@@ -107,6 +114,7 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
     virtual,
     direction,
     scrollWidth,
+    nativeScroll = false,
     component: Component = 'div',
     onScroll,
     onVirtualScroll,
@@ -138,6 +146,8 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
 
   // ================================= MISC =================================
   const useVirtual = !!(virtual !== false && height && itemHeight);
+  /** Simulated scroll path: custom bars + wheel hijack */
+  const useSimulatedScroll = useVirtual && !nativeScroll;
   const containerHeight = React.useMemo(
     () => Object.values(heights.maps).reduce((total, curr) => total + curr, 0),
     [heights.id, heights.maps],
@@ -301,14 +311,21 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
   }, [scrollHeight]);
 
   // ================================= Size =================================
-  const [size, setSize] = React.useState({ width: 0, height });
+  // Under nativeScroll the vertical scrollbar consumes clientWidth, so maxScrollLeft =
+  // scrollWidth - clientWidth. Using offsetWidth underestimates the max and can pull
+  // scrollLeft back a few px (e.g. last-column resize handle hidden by fixed right cols).
+  const [size, setSize] = React.useState({ width: 0, height, clientWidth: 0 });
 
-  const onHolderResize: ResizeObserverProps['onResize'] = (sizeInfo) => {
+  const onHolderResize: ResizeObserverProps['onResize'] = (sizeInfo, element) => {
     setSize({
       width: sizeInfo.offsetWidth,
       height: sizeInfo.offsetHeight,
+      clientWidth: element?.clientWidth ?? sizeInfo.offsetWidth,
     });
   };
+
+  /** Horizontal viewport width: clientWidth for nativeScroll; offsetWidth when simulated bars do not take layout. */
+  const horizontalViewWidth = nativeScroll ? size.clientWidth || size.width : size.width;
 
   // Hack on scrollbar to enable flash call
   const verticalScrollBarRef = useRef<ScrollBarRef>(null);
@@ -340,7 +357,8 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
   const isScrollAtTop = offsetTop <= 0;
   const isScrollAtBottom = offsetTop >= maxScrollHeight;
   const isScrollAtLeft = offsetLeft <= 0;
-  const isScrollAtRight = offsetLeft >= scrollWidth;
+  const maxScrollWidth = Math.max(0, (scrollWidth || 0) - (horizontalViewWidth || 0));
+  const isScrollAtRight = offsetLeft >= maxScrollWidth;
 
   const originScroll = useOriginScroll(
     isScrollAtTop,
@@ -386,21 +404,37 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
     }
   }
 
-  // When data size reduce. It may trigger native scroll event back to fit scroll position
+  // Native / fallback: sync virtual window from DOM scrollTop / scrollLeft
   function onFallbackScroll(e: React.UIEvent<HTMLDivElement>) {
-    const { scrollTop: newScrollTop } = e.currentTarget;
-    if (newScrollTop !== offsetTop) {
-      syncScrollTop(newScrollTop);
+    const target = e.currentTarget;
+    const { scrollTop: newScrollTop, scrollLeft: newScrollLeft } = target;
+    const nextTop = keepInRange(newScrollTop);
+    const nextLeft = scrollWidth ? keepInHorizontalRange(Math.abs(newScrollLeft)) : offsetLeft;
+
+    if (nextTop !== offsetTop) {
+      if (nativeScroll) {
+        setOffsetTop(nextTop);
+      } else {
+        syncScrollTop(nextTop);
+      }
+    }
+
+    if (scrollWidth && nextLeft !== offsetLeft) {
+      setOffsetLeft(nextLeft);
     }
 
     // Trigger origin onScroll
     onScroll?.(e);
-    triggerScroll();
+    // Pass current offsets so onVirtualScroll does not read stale state before setState flushes
+    triggerScroll({
+      x: isRTL ? -nextLeft : nextLeft,
+      y: nextTop,
+    });
   }
 
   const keepInHorizontalRange = (nextOffsetLeft: number) => {
     let tmpOffsetLeft = nextOffsetLeft;
-    const max = !!scrollWidth ? scrollWidth - size.width : 0;
+    const max = !!scrollWidth ? scrollWidth - horizontalViewWidth : 0;
     tmpOffsetLeft = Math.max(tmpOffsetLeft, 0);
     tmpOffsetLeft = Math.min(tmpOffsetLeft, max);
 
@@ -438,8 +472,8 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
     onWheelDelta,
   );
 
-  // Mobile touch move
-  useMobileTouchMove(useVirtual, componentRef, (isHorizontal, delta, smoothOffset, e) => {
+  // Mobile touch move (simulated scroll only)
+  useMobileTouchMove(useSimulatedScroll, componentRef, (isHorizontal, delta, smoothOffset, e) => {
     const event = e as TouchEvent & {
       _virtualHandled?: boolean;
     };
@@ -466,8 +500,8 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
     return false;
   });
 
-  // MouseDown drag for scroll
-  useScrollDrag(inVirtual, componentRef, (offset) => {
+  // MouseDown drag for scroll (simulated scroll only)
+  useScrollDrag(useSimulatedScroll && inVirtual, componentRef, (offset) => {
     syncScrollTop((top) => top + offset);
   });
 
@@ -480,6 +514,10 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
   });
 
   useLayoutEffect(() => {
+    if (!useSimulatedScroll) {
+      return;
+    }
+
     // Firefox only
     function onMozMousePixelScroll(e: WheelEvent) {
       // scrolling at top/bottom limit
@@ -500,16 +538,31 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
       componentEle.removeEventListener('DOMMouseScroll', onFireFoxScroll as any);
       componentEle.removeEventListener('MozMousePixelScroll', onMozMousePixelScroll as any);
     };
-  }, [useVirtual, isScrollAtTop, isScrollAtBottom]);
+  }, [useSimulatedScroll, useVirtual, isScrollAtTop, isScrollAtBottom]);
 
-  // Sync scroll left
+  // Sync scroll left (skip clamp while viewport width is 0 to avoid wiping offsetLeft)
   useLayoutEffect(() => {
-    if (scrollWidth) {
-      const newOffsetLeft = keepInHorizontalRange(offsetLeft);
-      setOffsetLeft(newOffsetLeft);
-      triggerScroll({ x: newOffsetLeft });
+    if (!scrollWidth || !horizontalViewWidth) {
+      return;
     }
-  }, [size.width, scrollWidth]);
+    const newOffsetLeft = keepInHorizontalRange(offsetLeft);
+    if (newOffsetLeft !== offsetLeft) {
+      setOffsetLeft(newOffsetLeft);
+    }
+    triggerScroll({ x: newOffsetLeft });
+  }, [horizontalViewWidth, scrollWidth]);
+
+  // Native horizontal: write offsetLeft back to DOM scrollLeft after scrollTo / clamp
+  useLayoutEffect(() => {
+    if (!nativeScroll || !scrollWidth || !componentRef.current) {
+      return;
+    }
+    const el = componentRef.current;
+    const domLeft = Math.abs(el.scrollLeft);
+    if (domLeft !== offsetLeft) {
+      el.scrollLeft = isRTL ? -offsetLeft : offsetLeft;
+    }
+  }, [nativeScroll, scrollWidth, offsetLeft, isRTL]);
 
   // ================================= Ref ==================================
   const delayHideScrollBar = () => {
@@ -542,7 +595,11 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
       if (isPosScroll(config)) {
         // Scroll X
         if (config.left !== undefined) {
-          setOffsetLeft(keepInHorizontalRange(config.left));
+          const nextLeft = keepInHorizontalRange(config.left);
+          setOffsetLeft(nextLeft);
+          if (nativeScroll && componentRef.current) {
+            componentRef.current.scrollLeft = isRTL ? -nextLeft : nextLeft;
+          }
         }
 
         // Scroll Y
@@ -592,10 +649,17 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
     componentStyle = { [fullHeight ? 'height' : 'maxHeight']: height, ...ScrollStyle };
 
     if (useVirtual) {
-      componentStyle.overflowY = 'hidden';
+      if (nativeScroll) {
+        componentStyle.overflowY = 'auto';
+        componentStyle.overflowX = scrollWidth ? 'auto' : 'hidden';
+        // Contain trackpad horizontal gestures so they do not trigger browser back/forward
+        (componentStyle as any).overscrollBehaviorX = 'contain';
+      } else {
+        componentStyle.overflowY = 'hidden';
 
-      if (scrollWidth) {
-        componentStyle.overflowX = 'hidden';
+        if (scrollWidth) {
+          componentStyle.overflowX = 'hidden';
+        }
       }
 
       if (scrollMoving) {
@@ -634,6 +698,7 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
             offsetX={offsetLeft}
             offsetY={fillerOffset}
             scrollWidth={scrollWidth}
+            nativeScroll={nativeScroll}
             onInnerResize={collectHeight}
             ref={fillerInnerRef}
             innerProps={innerProps}
@@ -645,7 +710,7 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
         </Component>
       </ResizeObserver>
 
-      {inVirtual && scrollHeight > height && (
+      {useSimulatedScroll && inVirtual && scrollHeight > height && (
         <ScrollBar
           ref={verticalScrollBarRef}
           prefixCls={prefixCls}
@@ -663,7 +728,7 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
         />
       )}
 
-      {inVirtual && scrollWidth > size.width && (
+      {useSimulatedScroll && inVirtual && scrollWidth > size.width && (
         <ScrollBar
           ref={horizontalScrollBarRef}
           prefixCls={prefixCls}

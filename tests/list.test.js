@@ -11,7 +11,7 @@ function genData(count) {
 
 function genNode(props) {
   return (
-    <List component="ul" itemKey="id" {...props}>
+    <List nativeScroll={false} component="ul" itemKey="id" {...props}>
       {({ id }) => <li>{id}</li>}
     </List>
   );
