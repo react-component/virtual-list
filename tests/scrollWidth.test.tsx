@@ -76,7 +76,7 @@ describe('List.scrollWidth', () => {
 
   async function genList(props: Partial<ListProps<any>> & { ref?: any }) {
     const ret = render(
-      <List component="ul" itemKey="id" {...(props as any)}>
+      <List nativeScroll={false} component="ul" itemKey="id" {...(props as any)}>
         {({ id }) => <li>{id}</li>}
       </List>,
     );
@@ -193,7 +193,7 @@ describe('List.scrollWidth', () => {
 
       act(() => {
         rerender(
-          <List component="ul" itemKey="id" {...props} scrollWidth={600}>
+          <List nativeScroll={false} component="ul" itemKey="id" {...props} scrollWidth={600}>
             {({ id }) => <li>{id}</li>}
           </List>,
         );

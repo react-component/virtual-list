@@ -18,7 +18,7 @@ function genNode(props) {
     ...props,
   };
 
-  return <List {...mergedProps} />;
+  return <List nativeScroll={false} {...mergedProps} />;
 }
 
 function getHolder(container) {
@@ -697,7 +697,14 @@ describe('List.Scroll', () => {
         children: ({ id }) =>
           id === '0' ? (
             <li>
-              <List component="ul" itemKey="id" itemHeight={20} height={100} data={genData(100)}>
+              <List
+                nativeScroll={false}
+                component="ul"
+                itemKey="id"
+                itemHeight={20}
+                height={100}
+                data={genData(100)}
+              >
                 {({ id }) => <li>{id}</li>}
               </List>
             </li>
@@ -757,6 +764,7 @@ describe('List.Scroll', () => {
       const onScroll = jest.fn();
       const { container } = render(
         <List
+          nativeScroll={false}
           component="ul"
           itemKey="id"
           itemHeight={20}
@@ -781,6 +789,7 @@ describe('List.Scroll', () => {
       const onScroll = jest.fn();
       const { container } = render(
         <List
+          nativeScroll={false}
           component="ul"
           itemKey="id"
           itemHeight={20}
@@ -801,6 +810,7 @@ describe('List.Scroll', () => {
       const onScroll = jest.fn();
       const { container } = render(
         <List
+          nativeScroll={false}
           component="ul"
           itemKey="id"
           itemHeight={20}
@@ -824,6 +834,7 @@ describe('List.Scroll', () => {
       const onScroll = jest.fn();
       const { container } = render(
         <List
+          nativeScroll={false}
           component="ul"
           itemKey="id"
           itemHeight={20}
@@ -863,6 +874,7 @@ describe('List.Scroll', () => {
       const onScroll = jest.fn();
       const { container } = render(
         <List
+          nativeScroll={false}
           component="ul"
           itemKey="id"
           itemHeight={20}
@@ -974,6 +986,7 @@ describe('List.Scroll', () => {
 
     const { container } = render(
       <List
+        nativeScroll={false}
         component="ul"
         itemKey="id"
         itemHeight={20}
