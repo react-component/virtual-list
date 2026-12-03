@@ -311,21 +311,23 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
   }, [scrollHeight]);
 
   // ================================= Size =================================
-  // Under nativeScroll the vertical scrollbar consumes clientWidth, so maxScrollLeft =
-  // scrollWidth - clientWidth. Using offsetWidth underestimates the max and can pull
-  // scrollLeft back a few px (e.g. last-column resize handle hidden by fixed right cols).
-  const [size, setSize] = React.useState({ width: 0, height, clientWidth: 0 });
+  // Under nativeScroll, scrollbars consume clientWidth/clientHeight.
+  // Using offset* underestimates maxScrollLeft and can make reported bottom y smaller than DOM scrollTop.
+  const [size, setSize] = React.useState({ width: 0, height, clientWidth: 0, clientHeight: 0 });
 
   const onHolderResize: ResizeObserverProps['onResize'] = (sizeInfo, element) => {
     setSize({
       width: sizeInfo.offsetWidth,
       height: sizeInfo.offsetHeight,
       clientWidth: element?.clientWidth ?? sizeInfo.offsetWidth,
+      clientHeight: element?.clientHeight ?? sizeInfo.offsetHeight,
     });
   };
 
   /** Horizontal viewport width: clientWidth for nativeScroll; offsetWidth when simulated bars do not take layout. */
   const horizontalViewWidth = nativeScroll ? size.clientWidth || size.width : size.width;
+  /** Vertical viewport height: clientHeight for nativeScroll (accounts for horizontal scrollbar); props.height when simulated. */
+  const verticalViewHeight = nativeScroll ? size.clientHeight || size.height || height : height;
 
   // Hack on scrollbar to enable flash call
   const verticalScrollBarRef = useRef<ScrollBarRef>(null);
@@ -341,7 +343,7 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
   );
 
   // =============================== In Range ===============================
-  const maxScrollHeight = scrollHeight - height;
+  const maxScrollHeight = scrollHeight - verticalViewHeight;
   const maxScrollHeightRef = useRef(maxScrollHeight);
   maxScrollHeightRef.current = maxScrollHeight;
 
@@ -549,7 +551,7 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
     if (newOffsetLeft !== offsetLeft) {
       setOffsetLeft(newOffsetLeft);
     }
-    triggerScroll({ x: newOffsetLeft });
+    triggerScroll({ x: isRTL ? -newOffsetLeft : newOffsetLeft });
   }, [horizontalViewWidth, scrollWidth]);
 
   // Native horizontal: write offsetLeft back to DOM scrollLeft after scrollTo / clamp
