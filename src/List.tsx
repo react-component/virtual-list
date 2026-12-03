@@ -54,11 +54,16 @@ function isTouchableInnerNativeScroll(
         if (isHorizontal) {
           const max = node.scrollWidth - node.clientWidth;
           const left = Math.abs(node.scrollLeft);
-          return (delta < 0 && left > 0) || (delta > 0 && left < max);
+          if ((delta < 0 && left > 0) || (delta > 0 && left < max)) {
+            return true;
+          }
+          // At edge: keep walking so a middle scrollport can still claim the gesture
+        } else {
+          const max = node.scrollHeight - node.clientHeight;
+          if ((delta < 0 && node.scrollTop > 0) || (delta > 0 && node.scrollTop < max)) {
+            return true;
+          }
         }
-
-        const max = node.scrollHeight - node.clientHeight;
-        return (delta < 0 && node.scrollTop > 0) || (delta > 0 && node.scrollTop < max);
       }
     }
     node = node.parentElement;
