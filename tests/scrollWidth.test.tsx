@@ -188,6 +188,43 @@ describe('List.scrollWidth', () => {
     expect(container.querySelector('.rc-virtual-list-holder')).toHaveStyle({ maxHeight: '100%' });
   });
 
+  it.each([
+    [true, { height: 180 }, { height: '180px' }],
+    [false, { maxHeight: 180 }, { maxHeight: '180px' }],
+  ] as const)(
+    'preserves explicit root sizing with fullHeight=%s',
+    async (fullHeight, style, expected) => {
+      const { container } = await genList({
+        itemHeight: ITEM_HEIGHT,
+        height: 100,
+        fullHeight,
+        data: genData(2),
+        scrollWidth: 1000,
+        style,
+      });
+
+      expect(container.querySelector('.rc-virtual-list-scrollbar-horizontal')).toBeTruthy();
+      expect(container.querySelector('.rc-virtual-list')).toHaveStyle(expected);
+    },
+  );
+
+  it.each([
+    ['calc(50% - 0px)', '80px'],
+    ['calc(50% + 4px)', '88px'],
+    ['calc(25% - 10px)', '40px'],
+  ])('fits short content with a %s gutter', async (gutter, minHeight) => {
+    const { container } = await genList({
+      itemHeight: ITEM_HEIGHT,
+      height: 100,
+      fullHeight: false,
+      data: genData(2),
+      scrollWidth: 1000,
+      styles: { horizontalScrollBar: { height: gutter } },
+    });
+
+    expect(container.querySelector('.rc-virtual-list')).toHaveStyle({ minHeight });
+  });
+
   it('caps the percentage gutter minimum at the requested height', async () => {
     const { container } = await genList({
       itemHeight: ITEM_HEIGHT,

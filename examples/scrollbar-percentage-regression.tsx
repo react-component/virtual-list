@@ -64,7 +64,7 @@ export default function ScrollbarPercentageRegression() {
         itemKey="id"
         scrollWidth={1000}
         style={{ width: 200, border: '1px solid red' }}
-        styles={{ horizontalScrollBar: { height: '50%' } }}
+        styles={{ horizontalScrollBar: { height: 'calc(50% - 0px)' } }}
       >
         {({ id }) => (
           <div data-regression-row style={{ height: 20 }}>

@@ -52,6 +52,25 @@ function toCssSize(size: number | string) {
   return typeof size === 'number' ? `${size}px` : size;
 }
 
+/** Minimum root height for a percentage gutter, optionally offset by pixels. */
+function getPercentageGutterMinHeight(size: number | string, contentHeight: number) {
+  if (typeof size !== 'string') {
+    return undefined;
+  }
+
+  const percentage = /^(\d+(?:\.\d+)?|\.\d+)%$/.exec(size);
+  const calculated =
+    /^calc\(\s*(\d+(?:\.\d+)?|\.\d+)%\s+([+-])\s+(\d+(?:\.\d+)?|\.\d+)px\s*\)$/i.exec(size);
+  const ratio = Number(percentage?.[1] ?? calculated?.[1]) / 100;
+  if (!(ratio > 0 && ratio < 1)) {
+    return undefined;
+  }
+
+  const pixels = calculated ? Number(calculated[3]) * (calculated[2] === '-' ? -1 : 1) : 0;
+  // h >= contentHeight + max(0, ratio * h + pixels).
+  return Math.max(contentHeight, (contentHeight + pixels) / (1 - ratio));
+}
+
 const ScrollStyle: React.CSSProperties = {
   overflowY: 'auto',
   overflowAnchor: 'none',
@@ -659,27 +678,23 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
     showScrollBar !== false && !!inVirtual && hasHorizontalScrollBar;
   const hasScrollBar = shouldShowVerticalScrollBar || shouldShowHorizontalScrollBar;
 
-  const horizontalScrollbarPercentMatch =
-    typeof horizontalScrollbarSize === 'string'
-      ? /^(\d+(?:\.\d+)?|\.\d+)%$/.exec(horizontalScrollbarSize.trim())
-      : null;
-  const horizontalScrollbarPercent = horizontalScrollbarPercentMatch
-    ? Number(horizontalScrollbarPercentMatch[1]) / 100
-    : null;
+  const rootHeightKey = fullHeight ? 'height' : 'maxHeight';
   // When the root can shrink under maxHeight, a percentage gutter also shrinks
   // its content track. Keep enough intrinsic height for the content to fit,
-  // while leaving the height prop as the maximum.
-  const rootMinHeight =
+  // without overriding styles supplied by the caller.
+  const maxRootHeight = style?.maxHeight ?? height;
+  const intrinsicRootHeight =
     !fullHeight &&
     shouldShowHorizontalScrollBar &&
-    typeof height === 'number' &&
+    typeof maxRootHeight === 'number' &&
     typeof scrollHeight === 'number' &&
-    horizontalScrollbarPercent !== null &&
-    horizontalScrollbarPercent > 0 &&
-    horizontalScrollbarPercent < 1 &&
     style?.height === undefined &&
     style?.minHeight === undefined
-      ? Math.min(height, scrollHeight / (1 - horizontalScrollbarPercent))
+      ? getPercentageGutterMinHeight(horizontalScrollbarSize, scrollHeight)
+      : undefined;
+  const rootMinHeight =
+    typeof maxRootHeight === 'number' && intrinsicRootHeight !== undefined
+      ? Math.min(maxRootHeight, intrinsicRootHeight)
       : undefined;
 
   const rootGridStyle: React.CSSProperties = hasScrollBar
@@ -691,8 +706,8 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
         gridTemplateRows: shouldShowHorizontalScrollBar
           ? `minmax(0, 1fr) ${toCssSize(horizontalScrollbarSize)}`
           : undefined,
-        ...(shouldShowHorizontalScrollBar && height
-          ? { [fullHeight ? 'height' : 'maxHeight']: height }
+        ...(shouldShowHorizontalScrollBar && height && style?.[rootHeightKey] === undefined
+          ? { [rootHeightKey]: height }
           : {}),
         ...(rootMinHeight === undefined ? {} : { minHeight: rootMinHeight }),
       }
