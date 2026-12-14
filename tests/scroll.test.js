@@ -736,9 +736,7 @@ describe('List.Scroll', () => {
         button,
       });
 
-      let moveEvent = createEvent.mouseMove(container.querySelector('li'));
-      moveEvent.pageY = mouseY;
-      fireEvent(container.querySelector('li'), moveEvent);
+      fireEvent.mouseMove(container.querySelector('li'), { clientY: mouseY });
 
       act(() => {
         jest.advanceTimersByTime(100);
@@ -847,9 +845,7 @@ describe('List.Scroll', () => {
       // so the fix must walk up to the ancestor to skip the drag scroll.
       const child = container.querySelector('.drag-child');
       fireEvent.mouseDown(child, { button: 0 });
-      const moveEvent = createEvent.mouseMove(child);
-      moveEvent.pageY = 100;
-      fireEvent(child, moveEvent);
+      fireEvent.mouseMove(child, { clientY: 100 });
       act(() => {
         jest.advanceTimersByTime(100);
       });
@@ -886,9 +882,7 @@ describe('List.Scroll', () => {
       // so matching on the attribute would miss it.
       const child = container.querySelector('.drag-child');
       fireEvent.mouseDown(child, { button: 0 });
-      const moveEvent = createEvent.mouseMove(child);
-      moveEvent.pageY = 100;
-      fireEvent(child, moveEvent);
+      fireEvent.mouseMove(child, { clientY: 100 });
       act(() => {
         jest.advanceTimersByTime(100);
       });
