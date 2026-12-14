@@ -376,21 +376,21 @@ describe('List.Scroll', () => {
       expect(container.querySelector('ul').scrollTop > 0).toBeTruthy();
     });
 
-    it('click track to scroll', () => {
+    it('scrolls on track clicks only when a page coordinate is available', () => {
       const { container } = genList({
         itemHeight: 20,
         height: 100,
         data: genData(100),
       });
+      const scrollbar = container.querySelector('.rc-virtual-list-scrollbar-vertical');
 
-      act(() => {
-        const scrollbar = container.querySelector('.rc-virtual-list-scrollbar-vertical');
-        const mouseDownEvent = createEvent.mouseDown(scrollbar);
-        Object.defineProperty(mouseDownEvent, 'pageY', { value: 50 });
-        fireEvent(scrollbar, mouseDownEvent);
-      });
+      fireEvent.mouseDown(scrollbar, { clientY: 50 });
+      expect(getHolder(container).scrollTop).toBe(950);
 
-      expect(container.querySelector('ul').scrollTop).toEqual(950);
+      const event = createEvent.mouseDown(scrollbar);
+      Object.defineProperty(event, 'pageY', { value: undefined });
+      fireEvent(scrollbar, event);
+      expect(getHolder(container).scrollTop).toBe(950);
     });
 
     it('should show scrollbar when element has showScrollBar prop set to true', () => {
@@ -736,9 +736,7 @@ describe('List.Scroll', () => {
         button,
       });
 
-      let moveEvent = createEvent.mouseMove(container.querySelector('li'));
-      moveEvent.pageY = mouseY;
-      fireEvent(container.querySelector('li'), moveEvent);
+      fireEvent.mouseMove(container.querySelector('li'), { clientY: mouseY });
 
       act(() => {
         jest.advanceTimersByTime(100);
@@ -847,9 +845,7 @@ describe('List.Scroll', () => {
       // so the fix must walk up to the ancestor to skip the drag scroll.
       const child = container.querySelector('.drag-child');
       fireEvent.mouseDown(child, { button: 0 });
-      const moveEvent = createEvent.mouseMove(child);
-      moveEvent.pageY = 100;
-      fireEvent(child, moveEvent);
+      fireEvent.mouseMove(child, { clientY: 100 });
       act(() => {
         jest.advanceTimersByTime(100);
       });
@@ -886,9 +882,7 @@ describe('List.Scroll', () => {
       // so matching on the attribute would miss it.
       const child = container.querySelector('.drag-child');
       fireEvent.mouseDown(child, { button: 0 });
-      const moveEvent = createEvent.mouseMove(child);
-      moveEvent.pageY = 100;
-      fireEvent(child, moveEvent);
+      fireEvent.mouseMove(child, { clientY: 100 });
       act(() => {
         jest.advanceTimersByTime(100);
       });
