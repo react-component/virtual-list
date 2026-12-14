@@ -73,6 +73,24 @@ npm start
 | styles     | 自定义滚动条部位样式。                                             | `object`                               | -       |
 | virtual    | 启用虚拟渲染。                                                     | `boolean`                              | `true`  |
 
+### 滚动条样式
+
+`style` 设置列表外层元素的样式，`styles` 设置虚拟滚动条的样式。
+每一项都是 `React.CSSProperties` 对象：`verticalScrollBar` 和
+`horizontalScrollBar` 设置轨道样式，`verticalScrollBarThumb` 和
+`horizontalScrollBarThumb` 设置可拖动滑块的样式。
+
+在 `<List>` 上使用 `styles={scrollbarStyles}` 来设置纵向滚动条的样式：
+
+```tsx
+import type { ListProps } from '@rc-component/virtual-list';
+
+const scrollbarStyles: ListProps<unknown>['styles'] = {
+  verticalScrollBar: { backgroundColor: '#f5f5f5' },
+  verticalScrollBarThumb: { backgroundColor: '#666' },
+};
+```
+
 ## 本地开发
 
 ```bash

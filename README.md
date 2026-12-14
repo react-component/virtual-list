@@ -73,6 +73,24 @@ Then open `http://localhost:8000`.
 | styles     | Custom scrollbar part styles.                                                                                          | `object`                               | -       |
 | virtual    | Enable virtual rendering.                                                                                              | `boolean`                              | `true`  |
 
+### Scrollbar styles
+
+Use `style` for the list's outer element and `styles` for its virtual scrollbars.
+Each entry takes a `React.CSSProperties` object: `verticalScrollBar` and
+`horizontalScrollBar` style the tracks, and `verticalScrollBarThumb` and
+`horizontalScrollBarThumb` style the draggable thumbs.
+
+Pass `styles={scrollbarStyles}` to `<List>` to style its vertical scrollbar:
+
+```tsx
+import type { ListProps } from '@rc-component/virtual-list';
+
+const scrollbarStyles: ListProps<unknown>['styles'] = {
+  verticalScrollBar: { backgroundColor: '#f5f5f5' },
+  verticalScrollBarThumb: { backgroundColor: '#666' },
+};
+```
+
 ## Development
 
 ```bash
