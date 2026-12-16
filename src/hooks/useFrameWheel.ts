@@ -36,8 +36,6 @@ export default function useFrameWheel(
   );
 
   function onWheelY(e: WheelEvent, deltaY: number) {
-    raf.cancel(nextFrameRef.current);
-
     // Do nothing when scroll at the edge, Skip check when is in scroll
     if (originScroll(false, deltaY)) return;
 
@@ -51,6 +49,7 @@ export default function useFrameWheel(
       return;
     }
 
+    raf.cancel(nextFrameRef.current);
     offsetRef.current += deltaY;
     wheelValueRef.current = deltaY;
 

@@ -336,6 +336,35 @@ describe('List.Scroll', () => {
     expect(preventDefault).toHaveBeenCalled();
   });
 
+  it('keeps a queued wheel scroll when a nested list handles the next event', async () => {
+    const { container } = genList({
+      itemHeight: 20,
+      height: 100,
+      data: genData(100),
+      children: ({ id }) => (
+        <li>{id === '0' ? genNode({ itemHeight: 20, height: 40, data: genData(20) }) : id}</li>
+      ),
+    });
+    const [outer, inner] = container.querySelectorAll('.rc-virtual-list-holder');
+
+    await act(async () => {
+      fireEvent.wheel(outer, { deltaY: 13 });
+      fireEvent.wheel(inner, { deltaY: 11 });
+      jest.runAllTimers();
+    });
+
+    expect(outer.scrollTop).toBe(13);
+    expect(inner.scrollTop).toBe(11);
+
+    await act(async () => {
+      fireEvent.wheel(outer, { deltaY: 7 });
+      jest.runAllTimers();
+    });
+
+    expect(outer.scrollTop).toBe(20);
+    expect(inner.scrollTop).toBe(11);
+  });
+
   describe('scrollbar', () => {
     it('moving', () => {
       const listRef = React.createRef();
