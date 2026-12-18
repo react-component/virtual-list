@@ -365,6 +365,47 @@ describe('List.Scroll', () => {
     expect(inner.scrollTop).toBe(11);
   });
 
+  it('ignores a queued wheel update while Suspense hides the list', () => {
+    const pending = new Promise(() => {});
+    function Suspend() {
+      throw pending;
+    }
+
+    const data = genData(100);
+    const renderList = (suspend) => (
+      <React.Suspense fallback={<span>Loading</span>}>
+        {genNode({ data, itemHeight: 20, height: 100 })}
+        {suspend && <Suspend />}
+      </React.Suspense>
+    );
+
+    const { container, rerender } = render(renderList(false));
+    const holder = getHolder(container);
+
+    fireEvent.wheel(holder, { deltaY: 20 });
+    act(() => {
+      jest.runAllTimers();
+    });
+    expect(holder.scrollTop).toBe(20);
+
+    fireEvent.wheel(holder, { deltaY: 30 });
+    rerender(renderList(true));
+    expect(holder).not.toBeVisible();
+    act(() => {
+      jest.runAllTimers();
+    });
+
+    rerender(renderList(false));
+    expect(holder).toBeVisible();
+    expect(holder.scrollTop).toBe(20);
+
+    fireEvent.wheel(holder, { deltaY: 10 });
+    act(() => {
+      jest.runAllTimers();
+    });
+    expect(holder.scrollTop).toBe(30);
+  });
+
   describe('scrollbar', () => {
     it('moving', () => {
       const listRef = React.createRef();
