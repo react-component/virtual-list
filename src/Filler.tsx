@@ -23,6 +23,12 @@ interface FillerProps {
   rtl: boolean;
 
   extra?: React.ReactNode;
+
+  /**
+   * Native dual-axis scroll: outer filler provides real size for the scrollport;
+   * horizontal offset uses container scrollLeft instead of marginLeft.
+   */
+  nativeScroll?: boolean;
 }
 
 /**
@@ -40,6 +46,8 @@ const Filler = React.forwardRef(
       innerProps,
       rtl,
       extra,
+      scrollWidth,
+      nativeScroll,
     }: FillerProps,
     ref: React.Ref<HTMLDivElement>,
   ) => {
@@ -51,22 +59,37 @@ const Filler = React.forwardRef(
     };
 
     if (offsetY !== undefined) {
-      // Not set `width` since this will break `sticky: right`
+      // Not set `width` since this will break `sticky: right` (simulated x-scroll)
       outerStyle = {
         height,
         position: 'relative',
         overflow: 'hidden',
       };
 
+      if (nativeScroll && scrollWidth) {
+        outerStyle.width = scrollWidth;
+        outerStyle.overflow = 'visible';
+      }
+
       innerStyle = {
         ...innerStyle,
         transform: `translateY(${offsetY}px)`,
-        [rtl ? 'marginRight' : 'marginLeft']: -offsetX || 0,
         position: 'absolute',
         left: 0,
-        right: 0,
         top: 0,
       };
+
+      if (nativeScroll) {
+        if (scrollWidth) {
+          innerStyle.width = scrollWidth;
+        } else {
+          innerStyle.right = 0;
+        }
+      } else {
+        // Legacy path: simulate horizontal offset with margin
+        innerStyle[rtl ? 'marginRight' : 'marginLeft'] = -offsetX || 0;
+        innerStyle.right = 0;
+      }
     }
 
     return (
