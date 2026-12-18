@@ -406,6 +406,41 @@ describe('List.Scroll', () => {
     expect(holder.scrollTop).toBe(30);
   });
 
+  it('syncs the holder with scroll updates queued before Suspense hides it', () => {
+    const pending = new Promise(() => {});
+    function Suspend() {
+      throw pending;
+    }
+
+    const ref = React.createRef();
+    const data = genData(100);
+    const renderList = (suspend) => (
+      <React.Suspense fallback={<span>Loading</span>}>
+        {genNode({ data, itemHeight: 20, height: 100, ref })}
+        {suspend && <Suspend />}
+      </React.Suspense>
+    );
+
+    const { container, rerender } = render(renderList(false));
+    const holder = getHolder(container);
+    act(() => {
+      ref.current.scrollTo(200);
+    });
+
+    act(() => {
+      React.startTransition(() => {
+        ref.current.scrollTo(260);
+        ref.current.scrollTo({ top: 380 });
+      });
+      rerender(renderList(true));
+    });
+    expect(holder).not.toBeVisible();
+
+    rerender(renderList(false));
+    expect(ref.current.getScrollInfo().y).toBe(380);
+    expect(holder.scrollTop).toBe(380);
+  });
+
   describe('scrollbar', () => {
     it('moving', () => {
       const listRef = React.createRef();
