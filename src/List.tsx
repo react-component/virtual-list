@@ -192,6 +192,13 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
     });
   }
 
+  useLayoutEffect(() => {
+    const holder = componentRef.current;
+    if (holder && holder.scrollTop !== offsetTop) {
+      holder.scrollTop = offsetTop;
+    }
+  }, [offsetTop]);
+
   // ================================ Legacy ================================
   // Put ref here since the range is generate by follow
   const rangeRef = useRef({ start: 0, end: mergedData.length });
