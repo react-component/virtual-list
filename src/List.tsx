@@ -482,6 +482,8 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
   useLayoutEffect(() => {
     // Firefox only
     function onMozMousePixelScroll(e: WheelEvent) {
+      if (e.ctrlKey) return;
+
       // scrolling at top/bottom limit
       const scrollingUpAtTop = isScrollAtTop && e.detail < 0;
       const scrollingDownAtBottom = isScrollAtBottom && e.detail > 0;
