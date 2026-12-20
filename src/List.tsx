@@ -409,12 +409,11 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
 
   const onWheelDelta: Parameters<typeof useFrameWheel>[6] = useEvent((offsetXY, fromHorizontal) => {
     if (fromHorizontal) {
-      flushSync(() => {
-        setOffsetLeft((left) => {
-          const nextOffsetLeft = left + (isRTL ? -offsetXY : offsetXY);
+      const next = keepInHorizontalRange(offsetLeft + (isRTL ? -offsetXY : offsetXY));
+      if (next === offsetLeft) return false;
 
-          return keepInHorizontalRange(nextOffsetLeft);
-        });
+      flushSync(() => {
+        setOffsetLeft(next);
       });
 
       triggerScroll();
@@ -425,6 +424,7 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
         return newTop;
       });
     }
+    return true;
   });
 
   // Since this added in global,should use ref to keep update
