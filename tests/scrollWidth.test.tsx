@@ -171,6 +171,30 @@ describe('List.scrollWidth', () => {
     expect(container.querySelector('.rc-virtual-list-scrollbar-horizontal')).toBeTruthy();
   });
 
+  it.each(['ltr', 'rtl'] as const)('reports the same x after resizing in %s', async (direction) => {
+    const ref = React.createRef<ListRef>();
+    const onVirtualScroll = jest.fn();
+    const { container } = await genList({
+      ref,
+      direction,
+      onVirtualScroll,
+      data: genData(1),
+      height: 100,
+      itemHeight: 20,
+      scrollWidth: 1000,
+    });
+    act(() => ref.current.scrollTo({ left: 900 }));
+    holderWidth = 400;
+    await act(async () => {
+      onLibResize([
+        { target: container.querySelector('.rc-virtual-list-holder')! } as ResizeObserverEntry,
+      ]);
+      await Promise.resolve();
+    });
+    expect(ref.current.getScrollInfo().x).toBe(direction === 'rtl' ? -600 : 600);
+    expect(onVirtualScroll).toHaveBeenLastCalledWith(ref.current.getScrollInfo());
+  });
+
   describe('trigger offset', () => {
     it('click horizontal track to scroll', async () => {
       const listRef = React.createRef<ListRef>();

@@ -512,7 +512,7 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
     if (scrollWidth) {
       const newOffsetLeft = keepInHorizontalRange(offsetLeft);
       setOffsetLeft(newOffsetLeft);
-      triggerScroll({ x: newOffsetLeft });
+      triggerScroll({ x: isRTL ? -newOffsetLeft : newOffsetLeft });
     }
   }, [size.width, scrollWidth]);
 
