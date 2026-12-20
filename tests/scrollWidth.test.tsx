@@ -202,6 +202,41 @@ describe('List.scrollWidth', () => {
       expect(listRef.current.getScrollInfo()).toEqual({ x: 500, y: 0 });
     });
 
+    it.each([{ deltaX: 30 }, { deltaY: 30, shiftKey: true }])(
+      'only scrolls one nested list per wheel event %p',
+      (event) => {
+        const outer = React.createRef<ListRef>();
+        const inner = React.createRef<ListRef>();
+        const props = {
+          data: genData(1),
+          itemKey: 'id',
+          itemHeight: ITEM_HEIGHT,
+          height: 100,
+          scrollWidth: 1000,
+        };
+        const { getByText } = render(
+          <List {...props} ref={outer}>
+            {() => (
+              <div>
+                <List {...props} ref={inner}>
+                  {() => <div>Nested item</div>}
+                </List>
+              </div>
+            )}
+          </List>,
+        );
+
+        fireEvent.wheel(getByText('Nested item'), event);
+        expect(inner.current.getScrollInfo().x).toBe(30);
+        expect(outer.current.getScrollInfo().x).toBe(0);
+
+        // At the inner edge the parent can take over.
+        act(() => inner.current.scrollTo({ left: 1000 }));
+        fireEvent.wheel(getByText('Nested item'), event);
+        expect(outer.current.getScrollInfo().x).toBe(30);
+      },
+    );
+
     it('wheel', async () => {
       const onVirtualScroll = jest.fn();
 
