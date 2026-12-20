@@ -94,6 +94,41 @@ describe('List.scrollWidth', () => {
     return ret;
   }
 
+  it.each(['ltr', 'rtl'] as const)(
+    'handles horizontal touch at both edges in %s',
+    async (direction) => {
+      const ref = React.createRef<ListRef>();
+      const { getByText } = await genList({
+        ref,
+        direction,
+        data: genData(1),
+        height: 100,
+        itemHeight: ITEM_HEIGHT,
+        scrollWidth: 1000,
+      });
+      const target = getByText('0');
+      const sign = direction === 'rtl' ? -1 : 1;
+      const swipe = (delta: number) => {
+        fireEvent.touchStart(target, { touches: [{ pageX: 50, pageY: 50 }] });
+        const defaultAllowed = fireEvent.touchMove(target, {
+          touches: [{ pageX: 50 - delta, pageY: 50 }],
+        });
+        fireEvent.touchEnd(target);
+        return defaultAllowed;
+      };
+
+      expect(swipe(-30 * sign)).toBe(true);
+      expect(swipe(30 * sign)).toBe(false);
+      expect(ref.current.getScrollInfo().x).toBe(30 * sign);
+
+      act(() => ref.current.scrollTo({ left: 900 }));
+      act(() => jest.advanceTimersByTime(100));
+      expect(swipe(30 * sign)).toBe(true);
+      expect(swipe(-30 * sign)).toBe(false);
+      expect(ref.current.getScrollInfo().x).toBe(870 * sign);
+    },
+  );
+
   it('work', async () => {
     const { container } = await genList({
       itemHeight: ITEM_HEIGHT,
