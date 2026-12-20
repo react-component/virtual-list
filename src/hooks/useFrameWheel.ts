@@ -3,6 +3,8 @@ import { useRef } from 'react';
 import isFF from '../utils/isFirefox';
 import useOriginScroll from './useOriginScroll';
 
+type VirtualWheelEvent = WheelEvent & { _virtualHandled?: boolean };
+
 interface FireFoxDOMMouseScrollEvent {
   detail: number;
   preventDefault: VoidFunction;
@@ -16,9 +18,9 @@ export default function useFrameWheel(
   isScrollAtRight: boolean,
   horizontalScroll: boolean,
   /***
-   * Return `true` when you need to prevent default event
+   * Return true when the list consumes the delta.
    */
-  onWheelDelta: (offset: number, horizontal: boolean) => void,
+  onWheelDelta: (offset: number, horizontal: boolean) => boolean,
 ): [(e: WheelEvent) => void, (e: FireFoxDOMMouseScrollEvent) => void] {
   const offsetRef = useRef(0);
   const nextFrameRef = useRef<number>(null);
@@ -35,19 +37,11 @@ export default function useFrameWheel(
     isScrollAtRight,
   );
 
-  function onWheelY(e: WheelEvent, deltaY: number) {
+  function onWheelY(event: VirtualWheelEvent, deltaY: number) {
     // Do nothing when scroll at the edge, Skip check when is in scroll
     if (originScroll(false, deltaY)) return;
 
-    // Skip if nest List has handled this event
-    const event = e as WheelEvent & {
-      _virtualHandled?: boolean;
-    };
-    if (!event._virtualHandled) {
-      event._virtualHandled = true;
-    } else {
-      return;
-    }
+    event._virtualHandled = true;
 
     raf.cancel(nextFrameRef.current);
     offsetRef.current += deltaY;
@@ -67,8 +61,10 @@ export default function useFrameWheel(
     });
   }
 
-  function onWheelX(event: WheelEvent, deltaX: number) {
-    onWheelDelta(deltaX, true);
+  function onWheelX(event: VirtualWheelEvent, deltaX: number) {
+    if (onWheelDelta(deltaX, true)) {
+      event._virtualHandled = true;
+    }
 
     if (!isFF) {
       event.preventDefault();
@@ -79,8 +75,8 @@ export default function useFrameWheel(
   const wheelDirectionRef = useRef<'x' | 'y' | 'sx' | null>(null);
   const wheelDirectionCleanRef = useRef<number>(null);
 
-  function onWheel(event: WheelEvent) {
-    if (!inVirtual) return;
+  function onWheel(event: VirtualWheelEvent) {
+    if (!inVirtual || event._virtualHandled) return;
 
     // Wait for 2 frame to clean direction
     raf.cancel(wheelDirectionCleanRef.current);
