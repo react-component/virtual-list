@@ -400,7 +400,7 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
 
   const keepInHorizontalRange = (nextOffsetLeft: number) => {
     let tmpOffsetLeft = nextOffsetLeft;
-    const max = !!scrollWidth ? scrollWidth - size.width : 0;
+    const max = scrollWidth ? Math.max(0, scrollWidth - size.width) : 0;
     tmpOffsetLeft = Math.max(tmpOffsetLeft, 0);
     tmpOffsetLeft = Math.min(tmpOffsetLeft, max);
 
@@ -439,33 +439,37 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
   );
 
   // Mobile touch move
-  useMobileTouchMove(useVirtual, componentRef, (isHorizontal, delta, smoothOffset, e) => {
-    const event = e as TouchEvent & {
-      _virtualHandled?: boolean;
-    };
+  const onTouchMove: Parameters<typeof useMobileTouchMove>[2] = useEvent(
+    (isHorizontal, delta, smoothOffset, e) => {
+      const event = e as TouchEvent & {
+        _virtualHandled?: boolean;
+      };
 
-    const logicalDelta = isHorizontal && isRTL ? -delta : delta;
-    if (originScroll(isHorizontal, logicalDelta, smoothOffset)) {
-      return false;
-    }
-
-    // Fix nest List trigger TouchMove event
-    if (!event || !event._virtualHandled) {
-      if (event) {
-        event._virtualHandled = true;
+      const logicalDelta = isHorizontal && isRTL ? -delta : delta;
+      if (originScroll(isHorizontal, logicalDelta, smoothOffset)) {
+        return false;
       }
 
-      onRawWheel({
-        preventDefault() {},
-        deltaX: isHorizontal ? delta : 0,
-        deltaY: isHorizontal ? 0 : delta,
-      } as WheelEvent);
+      // Fix nest List trigger TouchMove event
+      if (!event || !event._virtualHandled) {
+        if (event) {
+          event._virtualHandled = true;
+        }
 
-      return true;
-    }
+        onRawWheel({
+          preventDefault() {},
+          deltaX: isHorizontal ? delta : 0,
+          deltaY: isHorizontal ? 0 : delta,
+        } as WheelEvent);
 
-    return false;
-  });
+        return true;
+      }
+
+      return false;
+    },
+  );
+
+  useMobileTouchMove(useVirtual, componentRef, onTouchMove);
 
   // MouseDown drag for scroll
   useScrollDrag(inVirtual, componentRef, (offset) => {
