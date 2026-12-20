@@ -129,6 +129,37 @@ describe('List.scrollWidth', () => {
     },
   );
 
+  it('uses the current direction after rerendering without remounting', async () => {
+    const ref = React.createRef<ListRef>();
+    const props = {
+      ref,
+      data: genData(1),
+      height: 100,
+      itemHeight: ITEM_HEIGHT,
+      scrollWidth: 1000,
+    };
+    const { getByText, rerender } = await genList({ ...props, direction: 'rtl' });
+    const target = getByText('0');
+    rerender(
+      <List component="ul" itemKey="id" {...props} direction="ltr">
+        {({ id }) => <li>{id}</li>}
+      </List>,
+    );
+    expect(getByText('0')).toBe(target);
+    fireEvent.touchStart(target, { touches: [{ pageX: 50, pageY: 50 }] });
+    fireEvent.touchMove(target, { touches: [{ pageX: 20, pageY: 50 }] });
+    fireEvent.touchEnd(target);
+    expect(ref.current.getScrollInfo().x).toBe(30);
+  });
+
+  it('keeps the offset at zero when the holder is wider than the content', async () => {
+    const ref = React.createRef<ListRef>();
+    await genList({ ref, data: genData(1), height: 100, itemHeight: ITEM_HEIGHT, scrollWidth: 80 });
+    expect(ref.current.getScrollInfo().x).toBe(0);
+    act(() => ref.current.scrollTo({ left: 30 }));
+    expect(ref.current.getScrollInfo().x).toBe(0);
+  });
+
   it('work', async () => {
     const { container } = await genList({
       itemHeight: ITEM_HEIGHT,
