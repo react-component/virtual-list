@@ -3,7 +3,10 @@ import { useRef } from 'react';
 import isFF from '../utils/isFirefox';
 import useOriginScroll from './useOriginScroll';
 
-type VirtualWheelEvent = WheelEvent & { _virtualHandled?: boolean };
+type VirtualWheelEvent = WheelEvent & {
+  _virtualHandled?: boolean;
+  _virtualHorizontal?: 'x' | 'sx';
+};
 
 interface FireFoxDOMMouseScrollEvent {
   detail: number;
@@ -84,6 +87,11 @@ export default function useFrameWheel(
       wheelDirectionRef.current = null;
     }, 2);
 
+    // Preserve the inner list's locked axis during boundary handoff.
+    if (event._virtualHorizontal) {
+      wheelDirectionRef.current = event._virtualHorizontal;
+    }
+
     const { deltaX, deltaY, shiftKey } = event;
 
     let mergedDeltaX = deltaX;
@@ -109,6 +117,7 @@ export default function useFrameWheel(
     if (wheelDirectionRef.current === 'y') {
       onWheelY(event, mergedDeltaY);
     } else {
+      event._virtualHorizontal = wheelDirectionRef.current;
       onWheelX(event, mergedDeltaX);
     }
   }
