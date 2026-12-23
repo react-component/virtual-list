@@ -336,6 +336,21 @@ describe('List.Scroll', () => {
     expect(preventDefault).toHaveBeenCalled();
   });
 
+  it('leaves Ctrl+wheel to browser zoom without changing a queued scroll', async () => {
+    const { container } = genList({ itemHeight: 20, height: 100, data: genData(100) });
+    const holder = getHolder(container);
+    const zoom = createEvent.wheel(holder, { ctrlKey: true, deltaY: 20, cancelable: true });
+
+    await act(async () => {
+      fireEvent.wheel(holder, { deltaY: 7 });
+      fireEvent(holder, zoom);
+      jest.runAllTimers();
+    });
+
+    expect(zoom.defaultPrevented).toBe(false);
+    expect(holder.scrollTop).toBe(7);
+  });
+
   it('keeps a queued wheel scroll when a nested list handles the next event', async () => {
     const { container } = genList({
       itemHeight: 20,
