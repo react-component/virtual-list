@@ -51,7 +51,7 @@ describe('List.Touch', () => {
 
   function genList(props) {
     const node = (
-      <List component="ul" itemKey="id" {...props}>
+      <List nativeScroll={false} component="ul" itemKey="id" {...props}>
         {({ id }) => <li>{id}</li>}
       </List>
     );
@@ -306,11 +306,18 @@ describe('List.Touch', () => {
 
   it('nest touch', async () => {
     const { container } = render(
-      <List component="ul" itemHeight={20} height={100} data={genData(100)}>
+      <List nativeScroll={false} component="ul" itemHeight={20} height={100} data={genData(100)}>
         {({ id }) =>
           id === '0' ? (
             <li>
-              <List component="ul" itemKey="id" itemHeight={20} height={100} data={genData(100)}>
+              <List
+                nativeScroll={false}
+                component="ul"
+                itemKey="id"
+                itemHeight={20}
+                height={100}
+                data={genData(100)}
+              >
                 {({ id }) => <li>{id}</li>}
               </List>
             </li>

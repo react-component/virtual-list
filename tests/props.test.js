@@ -11,7 +11,7 @@ describe('Props', () => {
     }
 
     const { container } = render(
-      <List data={[{ id: 903 }, { id: 1128 }]} itemKey={item => item.id}>
+      <List nativeScroll={false} data={[{ id: 903 }, { id: 1128 }]} itemKey={(item) => item.id}>
         {({ id }) => <ItemComponent>{id}</ItemComponent>}
       </List>,
     );
@@ -21,8 +21,8 @@ describe('Props', () => {
 
   it('prefixCls', () => {
     const { container } = render(
-      <List data={[0]} itemKey={id => id} prefixCls="prefix">
-        {id => <div>{id}</div>}
+      <List nativeScroll={false} data={[0]} itemKey={(id) => id} prefixCls="prefix">
+        {(id) => <div>{id}</div>}
       </List>,
     );
 
@@ -32,7 +32,7 @@ describe('Props', () => {
   it('offsetX in renderFn', () => {
     let scrollLeft;
     render(
-      <List data={[0]} itemKey={id => id} prefixCls="prefix">
+      <List nativeScroll={false} data={[0]} itemKey={(id) => id} prefixCls="prefix">
         {(id, _, { offsetX }) => {
           scrollLeft = offsetX;
           return <div>{id}</div>;

@@ -38,7 +38,7 @@ describe('List.Firefox-Scroll', () => {
 
   function genList(props) {
     const node = (
-      <List component="ul" itemKey="id" {...props}>
+      <List nativeScroll={false} component="ul" itemKey="id" {...props}>
         {({ id }) => <li>{id}</li>}
       </List>
     );
@@ -116,7 +116,12 @@ describe('List.Firefox-Scroll', () => {
   it('should not call preventDefault on MozMousePixelScroll when scrolling down at bottom boundary', () => {
     const preventDefault = jest.fn();
     const listRef = React.createRef();
-    const { container } = genList({ itemHeight: 20, height: 100, data: genData(100), ref: listRef });
+    const { container } = genList({
+      itemHeight: 20,
+      height: 100,
+      data: genData(100),
+      ref: listRef,
+    });
     const ulElement = container.querySelector('ul');
     // scroll to bottom
     act(() => {
