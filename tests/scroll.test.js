@@ -405,6 +405,19 @@ describe('List.Scroll', () => {
       expect(container.querySelector('ul').scrollTop > 0).toBeTruthy();
     });
 
+    it('centers the thumb on a scaled vertical track', () => {
+      const { container } = genList({
+        itemHeight: 20,
+        height: 100,
+        data: genData(100),
+      });
+      const track = container.querySelector('.rc-virtual-list-scrollbar-vertical');
+      track.getBoundingClientRect = () => ({ top: 10, height: 200 });
+
+      fireEvent.mouseDown(track, { clientY: 110 });
+      expect(getHolder(container).scrollTop).toBe(950);
+    });
+
     it('scrolls on track clicks only when a page coordinate is available', () => {
       const { container } = genList({
         itemHeight: 20,

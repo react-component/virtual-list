@@ -106,6 +106,23 @@ describe('List.scrollWidth', () => {
   });
 
   describe('trigger offset', () => {
+    it.each(['ltr', 'rtl'] as const)('click a scaled horizontal track in %s', async (direction) => {
+      const listRef = React.createRef<ListRef>();
+      const { container } = await genList({
+        itemHeight: ITEM_HEIGHT,
+        height: 100,
+        data: genData(100),
+        scrollWidth: 1000,
+        direction,
+        ref: listRef,
+      });
+      const track = container.querySelector('.rc-virtual-list-scrollbar-horizontal')!;
+      track.getBoundingClientRect = () => new DOMRect(10, 0, 200, 8);
+      pageX = 70;
+      fireEvent.mouseDown(track);
+      expect(listRef.current.getScrollInfo().x).toBe(direction === 'ltr' ? 225 : -675);
+    });
+
     it('click horizontal track to scroll', async () => {
       const listRef = React.createRef<ListRef>();
 
