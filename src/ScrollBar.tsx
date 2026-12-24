@@ -111,7 +111,10 @@ const ScrollBar = React.forwardRef<ScrollBarRef, ScrollBarProps>((props, ref) =>
 
     const rect = scrollbarEle.getBoundingClientRect();
     const pagePosition = getPageXY(e, horizontal);
-    let nextTop: number;
+    const trackSize = horizontal ? rect.width : rect.height;
+    const layoutSize = horizontal ? scrollbarEle.offsetWidth : scrollbarEle.offsetHeight;
+    const scale = trackSize > 0 && layoutSize > 0 ? layoutSize / trackSize : 1;
+    let position: number;
 
     if (!Number.isFinite(pagePosition)) {
       return;
@@ -124,20 +127,17 @@ const ScrollBar = React.forwardRef<ScrollBarRef, ScrollBarProps>((props, ref) =>
         return;
       }
 
-      nextTop =
-        (isLTR ? pagePosition - horizontalStart : horizontalStart - pagePosition) - spinSize / 2;
+      position = isLTR ? pagePosition - horizontalStart : horizontalStart - pagePosition;
     } else {
       if (!Number.isFinite(rect.top)) {
         return;
       }
 
-      nextTop = pagePosition - rect.top - spinSize / 2;
+      position = pagePosition - rect.top;
     }
 
-    onScroll(
-      getScrollOffsetByThumbTop(nextTop, enableScrollRange, enableOffsetRange),
-      horizontal,
-    );
+    const nextTop = position * scale - spinSize / 2;
+    onScroll(getScrollOffsetByThumbTop(nextTop, enableScrollRange, enableOffsetRange), horizontal);
   };
 
   const onContainerMouseDown: React.MouseEventHandler = (e) => {

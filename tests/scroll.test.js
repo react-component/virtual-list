@@ -405,6 +405,28 @@ describe('List.Scroll', () => {
       expect(container.querySelector('ul').scrollTop > 0).toBeTruthy();
     });
 
+    it.each([
+      [100, 200, 110],
+      [80, 80, 60],
+      [80, 160, 110],
+      [80, 0, 60],
+    ])(
+      'click vertical track with layout height %i and rendered height %i',
+      (layout, height, clientY) => {
+        const { container } = genList({
+          itemHeight: 20,
+          height: 100,
+          data: genData(100),
+        });
+        const track = container.querySelector('.rc-virtual-list-scrollbar-vertical');
+        track.setAttribute('data-height', String(layout));
+        track.getBoundingClientRect = () => ({ top: 10, height });
+
+        fireEvent.mouseDown(track, { clientY });
+        expect(getHolder(container).scrollTop).toBe(950);
+      },
+    );
+
     it('scrolls on track clicks only when a page coordinate is available', () => {
       const { container } = genList({
         itemHeight: 20,
@@ -413,6 +435,7 @@ describe('List.Scroll', () => {
       });
       const scrollbar = container.querySelector('.rc-virtual-list-scrollbar-vertical');
 
+      scrollbar.setAttribute('data-height', '100');
       fireEvent.mouseDown(scrollbar, { clientY: 50 });
       expect(getHolder(container).scrollTop).toBe(950);
 
