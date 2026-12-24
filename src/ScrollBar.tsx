@@ -112,7 +112,8 @@ const ScrollBar = React.forwardRef<ScrollBarRef, ScrollBarProps>((props, ref) =>
     const rect = scrollbarEle.getBoundingClientRect();
     const pagePosition = getPageXY(e, horizontal);
     const trackSize = horizontal ? rect.width : rect.height;
-    const scale = trackSize > 0 ? containerSize / trackSize : 1;
+    const layoutSize = horizontal ? scrollbarEle.offsetWidth : scrollbarEle.offsetHeight;
+    const scale = trackSize > 0 && layoutSize > 0 ? layoutSize / trackSize : 1;
     let position: number;
 
     if (!Number.isFinite(pagePosition)) {
