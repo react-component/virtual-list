@@ -14,7 +14,7 @@ export function useGetSize<T>(
 ) {
   const [key2Index, bottomList] = React.useMemo<
     [key2Index: Map<React.Key, number>, bottomList: number[]]
-  >(() => [new Map(), []], [mergedData, heights.id, itemHeight]);
+  >(() => [new Map(), []], [mergedData, getKey, heights.id, itemHeight]);
 
   const getSize: GetSize = (startKey, endKey = startKey) => {
     // Get from cache first
