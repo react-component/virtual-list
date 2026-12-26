@@ -129,6 +129,110 @@ describe('List.scrollWidth', () => {
     },
   );
 
+  describe.each(['ltr', 'rtl'] as const)('touch past an edge in %s', (direction) => {
+    const sign = direction === 'rtl' ? -1 : 1;
+
+    afterEach(() => {
+      document.documentElement.scrollLeft = 0;
+    });
+
+    // The finger pushes the list past the edge at `left`, so the browser takes over
+    async function pushPastEdge(left: number, push: number) {
+      const ref = React.createRef<ListRef>();
+      const { container, getByText } = await genList({
+        ref,
+        direction,
+        data: genData(100),
+        height: 100,
+        itemHeight: ITEM_HEIGHT,
+        scrollWidth: 1000,
+      });
+      const target = getByText('0');
+      act(() => ref.current.scrollTo({ left }));
+
+      fireEvent.touchStart(target, { touches: [{ pageX: 50, pageY: 50 }] });
+      fireEvent.touchMove(target, { touches: [{ pageX: 50 - push * sign, pageY: 50 }] });
+
+      return {
+        container,
+        moveTo: (x: number, pageY: number) => {
+          fireEvent.touchMove(target, {
+            touches: [{ pageX: 50 + x * sign, pageY }],
+            cancelable: false,
+          });
+          act(() => jest.advanceTimersByTime(10));
+        },
+        getOffset: () => {
+          act(() => jest.advanceTimersByTime(100));
+          const { x, y } = ref.current.getScrollInfo();
+          return { x: x * sign, y };
+        },
+      };
+    }
+
+    it('stays at the end while the page or a box around the list follows the finger', async () => {
+      const { container, moveTo, getOffset } = await pushPastEdge(900, 30);
+
+      document.documentElement.scrollLeft = 30 * sign;
+      moveTo(0, 50);
+      moveTo(20, 50);
+      container.scrollLeft = -20 * sign;
+      moveTo(40, 50);
+      // A resting finger trembles
+      moveTo(41, 50);
+      expect(getOffset()).toEqual({ x: 900, y: 0 });
+
+      // It still scrolls down, and the next move sideways stops the momentum
+      moveTo(41, 20);
+      moveTo(60, 20);
+      expect(getOffset()).toEqual({ x: 900, y: 30 });
+
+      moveTo(80, 20);
+      expect(getOffset().x).toBeLessThan(900);
+    });
+
+    it('follows a slow finger from the start when nothing around the list moves', async () => {
+      const { moveTo, getOffset } = await pushPastEdge(0, -30);
+
+      moveTo(27, 50);
+      moveTo(24, 50);
+      expect(getOffset().x).toBe(0);
+
+      moveTo(21, 50);
+      const { x } = getOffset();
+      expect(x).toBeGreaterThan(0);
+
+      // No longer at an edge
+      document.documentElement.scrollLeft = 10 * sign;
+      moveTo(31, 50);
+      expect(getOffset().x).toBeLessThan(x);
+    });
+  });
+
+  it.each(['ltr', 'rtl'] as const)(
+    'keeps a gesture that starts sideways without scrollWidth in %s',
+    async (direction) => {
+      const ref = React.createRef<ListRef>();
+      const { getByText } = await genList({
+        ref,
+        direction,
+        data: genData(100),
+        height: 100,
+        itemHeight: ITEM_HEIGHT,
+      });
+      const target = getByText('0');
+
+      fireEvent.touchStart(target, { touches: [{ pageX: 50, pageY: 50 }] });
+      expect(fireEvent.touchMove(target, { touches: [{ pageX: 40, pageY: 50 }] })).toBe(false);
+      act(() => jest.advanceTimersByTime(1000));
+      expect(fireEvent.touchMove(target, { touches: [{ pageX: 40, pageY: 20 }] })).toBe(false);
+      act(() => jest.advanceTimersByTime(100));
+      fireEvent.touchEnd(target);
+
+      expect(ref.current.getScrollInfo().y).toBeGreaterThan(0);
+    },
+  );
+
   it('uses the current direction after rerendering without remounting', async () => {
     const ref = React.createRef<ListRef>();
     const props = {

@@ -340,7 +340,7 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
   const isScrollAtTop = offsetTop <= 0;
   const isScrollAtBottom = offsetTop >= maxScrollHeight;
   const isScrollAtLeft = offsetLeft <= 0;
-  const isScrollAtRight = !scrollWidth || offsetLeft >= scrollWidth - size.width;
+  const isScrollAtRight = offsetLeft >= scrollWidth - size.width;
 
   const originScroll = useOriginScroll(
     isScrollAtTop,
@@ -445,7 +445,8 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
         _virtualHandled?: boolean;
       };
 
-      const logicalDelta = isHorizontal && isRTL ? -delta : delta;
+      // `offsetLeft` counts from the right in RTL. Without `scrollWidth` it is always 0
+      const logicalDelta = isHorizontal && isRTL && scrollWidth ? -delta : delta;
       if (originScroll(isHorizontal, logicalDelta, smoothOffset)) {
         return false;
       }
@@ -469,7 +470,7 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
     },
   );
 
-  useMobileTouchMove(useVirtual, componentRef, onTouchMove);
+  useMobileTouchMove(useVirtual, componentRef, onTouchMove, isScrollAtLeft || isScrollAtRight);
 
   // MouseDown drag for scroll
   useScrollDrag(inVirtual, componentRef, (offset) => {

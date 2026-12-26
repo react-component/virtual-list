@@ -4,6 +4,9 @@ import { useRef } from 'react';
 
 const SMOOTH_PTG = 14 / 15;
 
+// A resting finger trembles by a pixel or two, which does not show whether the page follows it
+const MIN_UNFOLLOWED_OFFSET = 5;
+
 // Handling stays on the touch target (see `onTouchStart`): virtualized items can be unmounted
 // mid-gesture, and events on a detached target never bubble up to the list.
 const onListTouchMove = () => {};
@@ -17,10 +20,17 @@ export default function useMobileTouchMove(
     smoothOffset: boolean,
     e?: TouchEvent,
   ) => boolean,
+  atHorizontalEdge = false,
 ) {
   const touchedRef = useRef(false);
   const touchXRef = useRef(0);
   const touchYRef = useRef(0);
+  const parentLeftRef = useRef(0);
+  const unfollowedOffsetRef = useRef(0);
+
+  // Pass to ref since the touch listeners are in closure
+  const atHorizontalEdgeRef = useRef(atHorizontalEdge);
+  atHorizontalEdgeRef.current = atHorizontalEdge;
 
   const elementRef = useRef<HTMLElement>(null);
 
@@ -29,6 +39,15 @@ export default function useMobileTouchMove(
 
   /* eslint-disable prefer-const */
   let cleanUpEvents: () => void;
+
+  // How far the page and the boxes around the list are scrolled sideways
+  const getParentLeft = () => {
+    let left = 0;
+    for (let ele: Element = listRef.current; ele; ele = ele.parentElement) {
+      left += ele.scrollLeft;
+    }
+    return left;
+  };
 
   const onTouchMove = (e: TouchEvent) => {
     if (touchedRef.current) {
@@ -43,7 +62,25 @@ export default function useMobileTouchMove(
         touchYRef.current = currentY;
       }
 
-      const scrollHandled = callback(isHorizontal, isHorizontal ? offsetX : offsetY, false, e);
+      // At an edge the browser takes over and can pan the page, which follows the finger one move
+      // later. The list only follows once the page has not followed a move in this direction.
+      const parentLeft = getParentLeft();
+      const parentMoved = parentLeft !== parentLeftRef.current;
+      parentLeftRef.current = parentLeft;
+      if (parentMoved || offsetX * unfollowedOffsetRef.current < 0) {
+        unfollowedOffsetRef.current = 0;
+      }
+      const keepAtEdge =
+        isHorizontal &&
+        !e.cancelable &&
+        atHorizontalEdgeRef.current &&
+        Math.abs(unfollowedOffsetRef.current) < MIN_UNFOLLOWED_OFFSET;
+      if (isHorizontal && !parentMoved) {
+        unfollowedOffsetRef.current += offsetX;
+      }
+
+      const scrollHandled =
+        !keepAtEdge && callback(isHorizontal, isHorizontal ? offsetX : offsetY, false, e);
       // Once the browser has started a native scroll (e.g. passed through at the list edge),
       // the rest of the sequence is not cancelable and `preventDefault` only logs a warning.
       if (scrollHandled && e.cancelable) {
