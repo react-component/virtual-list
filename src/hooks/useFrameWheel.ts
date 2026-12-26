@@ -8,6 +8,32 @@ interface FireFoxDOMMouseScrollEvent {
   preventDefault: VoidFunction;
 }
 
+export function canScrollInChild(event: Event, deltaY: number) {
+  let node = event.target as Element;
+  while (node && node !== event.currentTarget) {
+    const { clientHeight, scrollHeight, scrollTop } = node;
+    if (clientHeight && scrollHeight > clientHeight) {
+      const { overflowY, display, flexDirection, writingMode, direction } = getComputedStyle(node);
+      if (overflowY === 'auto' || overflowY === 'scroll') {
+        // In vertical writing modes the inline axis, not the block axis, is vertical.
+        const flex = display === 'flex' || display === 'inline-flex';
+        const vertical = writingMode?.startsWith('vertical') || writingMode?.startsWith('sideways');
+        const inlineReversed = (direction === 'rtl') !== (writingMode === 'sideways-lr');
+        const reversed = vertical
+          ? inlineReversed !== (flex && flexDirection === 'row-reverse')
+          : flex && flexDirection === 'column-reverse';
+        const range = scrollHeight - clientHeight;
+        const offset = reversed ? scrollTop + range : scrollTop;
+        if (deltaY < 0 ? offset > 0 : offset < range) {
+          return true;
+        }
+      }
+    }
+    node = node.parentElement;
+  }
+  return false;
+}
+
 export default function useFrameWheel(
   inVirtual: boolean,
   isScrollAtTop: boolean,
@@ -36,6 +62,9 @@ export default function useFrameWheel(
   );
 
   function onWheelY(e: WheelEvent, deltaY: number) {
+    // Leave the wheel to a native scroller until it reaches its boundary.
+    if (deltaY && canScrollInChild(e, deltaY)) return;
+
     // Do nothing when scroll at the edge, Skip check when is in scroll
     if (originScroll(false, deltaY)) return;
 
