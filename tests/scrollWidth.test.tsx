@@ -202,6 +202,208 @@ describe('List.scrollWidth', () => {
       expect(listRef.current.getScrollInfo()).toEqual({ x: 500, y: 0 });
     });
 
+    it.each([{ deltaX: 30 }, { deltaY: 30, shiftKey: true }])(
+      'only scrolls one nested list per wheel event %p',
+      (event) => {
+        const outer = React.createRef<ListRef>();
+        const inner = React.createRef<ListRef>();
+        const props = {
+          data: genData(1),
+          itemKey: 'id',
+          itemHeight: ITEM_HEIGHT,
+          height: 100,
+          scrollWidth: 1000,
+        };
+        const { getByText } = render(
+          <List {...props} ref={outer}>
+            {() => (
+              <div>
+                <List {...props} ref={inner}>
+                  {() => <div>Nested item</div>}
+                </List>
+              </div>
+            )}
+          </List>,
+        );
+
+        fireEvent.wheel(getByText('Nested item'), event);
+        expect(inner.current.getScrollInfo().x).toBe(30);
+        expect(outer.current.getScrollInfo().x).toBe(0);
+
+        // At the inner edge the parent can take over.
+        act(() => inner.current.scrollTo({ left: 1000 }));
+        fireEvent.wheel(getByText('Nested item'), event);
+        expect(outer.current.getScrollInfo().x).toBe(30);
+      },
+    );
+
+    it('keeps the parent still when a pending scrollTo moves the nested list off its edge', () => {
+      const outer = React.createRef<ListRef>();
+      const inner = React.createRef<ListRef>();
+      const props = {
+        data: genData(1),
+        itemKey: 'id',
+        itemHeight: ITEM_HEIGHT,
+        height: 100,
+        scrollWidth: 1000,
+      };
+      const { getByText } = render(
+        <List {...props} ref={outer}>
+          {() => (
+            <div>
+              <List {...props} ref={inner}>
+                {() => <div>Nested item</div>}
+              </List>
+            </div>
+          )}
+        </List>,
+      );
+      act(() => inner.current.scrollTo({ left: 1000 }));
+
+      act(() => {
+        React.startTransition(() => inner.current.scrollTo({ left: 500 }));
+        fireEvent.wheel(getByText('Nested item'), { deltaX: 30 });
+      });
+      expect(inner.current.getScrollInfo().x).toBe(530);
+      expect(outer.current.getScrollInfo().x).toBe(0);
+    });
+
+    it.each([
+      { direction: 'ltr', left: 0, scrollWidth: 100, parentLeft: 30 },
+      { direction: 'ltr', left: 390, scrollWidth: 500, parentLeft: 0 },
+      { direction: 'ltr', left: 900, scrollWidth: 500, parentLeft: 30 },
+      { direction: 'rtl', left: 900, scrollWidth: 500, parentLeft: 30 },
+    ] as const)(
+      'scrolls the parent by $parentLeft when the nested $direction list at $left shrinks to $scrollWidth',
+      async ({ direction, left, scrollWidth, parentLeft }) => {
+        const sign = direction === 'rtl' ? -1 : 1;
+        const outer = React.createRef<ListRef>();
+        const inner = React.createRef<ListRef>();
+        const props = {
+          data: genData(1),
+          itemKey: 'id',
+          itemHeight: ITEM_HEIGHT,
+          height: 100,
+          direction,
+        };
+        const Demo = () => {
+          const [width, setWidth] = React.useState(1000);
+          return (
+            <List {...props} scrollWidth={1000} ref={outer}>
+              {() => (
+                <div>
+                  <button onClick={() => setWidth(scrollWidth)}>Shrink</button>
+                  <List {...props} scrollWidth={width} ref={inner}>
+                    {() => <div>Nested item</div>}
+                  </List>
+                </div>
+              )}
+            </List>
+          );
+        };
+        const { container, getByText } = render(<Demo />);
+        await act(async () => {
+          container.querySelectorAll('.rc-virtual-list-holder').forEach((target) => {
+            onLibResize([{ target } as ResizeObserverEntry]);
+          });
+          await Promise.resolve();
+        });
+        act(() => {
+          inner.current.scrollTo({ left });
+        });
+
+        act(() => {
+          fireEvent.click(getByText('Shrink'));
+          fireEvent.wheel(getByText('Nested item'), { deltaX: sign * 30 });
+        });
+        expect(inner.current.getScrollInfo().x).toBe(sign * (scrollWidth - holderWidth));
+        expect(outer.current.getScrollInfo().x).toBe(sign * parentLeft);
+      },
+    );
+
+    it('scrolls the parent sideways over a nested list without scrollWidth', () => {
+      const outer = React.createRef<ListRef>();
+      const inner = React.createRef<ListRef>();
+      const props = { itemKey: 'id', height: 100, itemHeight: ITEM_HEIGHT };
+      const { getByText } = render(
+        <List {...props} data={genData(1)} scrollWidth={1000} ref={outer}>
+          {() => (
+            <div>
+              <List {...props} data={genData(100)} ref={inner}>
+                {({ id }) => <div>Nested {id}</div>}
+              </List>
+            </div>
+          )}
+        </List>,
+      );
+
+      fireEvent.wheel(getByText('Nested 0'), { deltaX: 30 });
+      expect(outer.current.getScrollInfo().x).toBe(30);
+
+      // Each list follows its own axis when the next event is diagonal
+      fireEvent.wheel(getByText('Nested 0'), { deltaX: 10, deltaY: 30 });
+      act(() => jest.advanceTimersByTime(100));
+      expect(outer.current.getScrollInfo().x).toBe(40);
+      expect(inner.current.getScrollInfo().y).toBe(30);
+    });
+
+    it('reports the position when a wheel event reaches the edge after scrollTo', async () => {
+      const ref = React.createRef<ListRef>();
+      const onVirtualScroll = jest.fn();
+      const { getByText } = await genList({
+        ref,
+        data: genData(1),
+        height: 100,
+        itemHeight: ITEM_HEIGHT,
+        scrollWidth: 1000,
+        onVirtualScroll,
+      });
+      act(() => ref.current.scrollTo({ left: 1000 }));
+      fireEvent.wheel(getByText('0'), { deltaX: 30 });
+      expect(onVirtualScroll).toHaveBeenLastCalledWith(ref.current.getScrollInfo());
+      expect(ref.current.getScrollInfo().x).toBeGreaterThan(0);
+    });
+
+    it('keeps a queued horizontal scroll before a synchronous wheel event', async () => {
+      const ref = React.createRef<ListRef>();
+      const { getByText } = await genList({
+        ref,
+        data: genData(1),
+        height: 100,
+        itemHeight: ITEM_HEIGHT,
+        scrollWidth: 1000,
+      });
+      act(() => {
+        ref.current.scrollTo({ left: 500 });
+        fireEvent.wheel(getByText('0'), { deltaX: 30 });
+      });
+      expect(ref.current.getScrollInfo().x).toBe(530);
+    });
+
+    it('keeps the horizontal axis when a diagonal wheel reaches the parent', () => {
+      const outer = React.createRef<ListRef>();
+      const inner = React.createRef<ListRef>();
+      const props = { itemKey: 'id', height: 100, itemHeight: ITEM_HEIGHT, scrollWidth: 1000 };
+      const { getByText } = render(
+        <List {...props} data={genData(100)} ref={outer}>
+          {({ id }) => (
+            <div>
+              {id === '0' && (
+                <List {...props} data={genData(1)} ref={inner}>
+                  {() => <div>Nested item</div>}
+                </List>
+              )}
+            </div>
+          )}
+        </List>,
+      );
+      const target = getByText('Nested item');
+      fireEvent.wheel(target, { deltaX: 1000 });
+      fireEvent.wheel(target, { deltaX: 10, deltaY: 30 });
+      act(() => jest.advanceTimersByTime(100));
+      expect(outer.current.getScrollInfo()).toEqual({ x: 10, y: 0 });
+    });
+
     it('wheel', async () => {
       const onVirtualScroll = jest.fn();
 

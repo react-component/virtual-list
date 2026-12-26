@@ -16,9 +16,9 @@ export default function useFrameWheel(
   isScrollAtRight: boolean,
   horizontalScroll: boolean,
   /***
-   * Return `true` when you need to prevent default event
+   * Return `true` when a horizontal wheel moved the list
    */
-  onWheelDelta: (offset: number, horizontal: boolean) => void,
+  onWheelDelta: (offset: number, horizontal: boolean) => boolean,
 ): [(e: WheelEvent) => void, (e: FireFoxDOMMouseScrollEvent) => void] {
   const offsetRef = useRef(0);
   const nextFrameRef = useRef<number>(null);
@@ -67,8 +67,14 @@ export default function useFrameWheel(
     });
   }
 
-  function onWheelX(event: WheelEvent, deltaX: number) {
-    onWheelDelta(deltaX, true);
+  function onWheelX(e: WheelEvent, deltaX: number) {
+    // Only one of the nested lists moves. The parent takes over at the edge of the inner one
+    const event = e as WheelEvent & {
+      _virtualHandledX?: boolean;
+    };
+    if (!event._virtualHandledX) {
+      event._virtualHandledX = onWheelDelta(deltaX, true);
+    }
 
     if (!isFF) {
       event.preventDefault();

@@ -157,7 +157,13 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
   // =============================== Item Key ===============================
 
   const [offsetTop, setOffsetTop] = useState(0);
-  const [offsetLeft, setOffsetLeft] = useState(0);
+  const [offsetLeft, setOffsetLeftState] = useState(0);
+  // Latest position, even if React has not rendered it yet
+  const latestLeftRef = useRef(0);
+  const setOffsetLeft = (left: number) => {
+    latestLeftRef.current = left;
+    setOffsetLeftState(left);
+  };
   const [scrollMoving, setScrollMoving] = useState(false);
 
   const onScrollbarStartMove = () => {
@@ -408,14 +414,17 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
   };
 
   const onWheelDelta: Parameters<typeof useFrameWheel>[6] = useEvent((offsetXY, fromHorizontal) => {
-    if (fromHorizontal) {
-      flushSync(() => {
-        setOffsetLeft((left) => {
-          const nextOffsetLeft = left + (isRTL ? -offsetXY : offsetXY);
+    let moved = false;
 
-          return keepInHorizontalRange(nextOffsetLeft);
-        });
+    if (fromHorizontal) {
+      const left = latestLeftRef.current;
+      const delta = isRTL ? -offsetXY : offsetXY;
+
+      flushSync(() => {
+        setOffsetLeft(keepInHorizontalRange(left + delta));
       });
+      // Check after rendering, since a new `scrollWidth` can also move the list
+      moved = (latestLeftRef.current - left) * delta > 0;
 
       triggerScroll();
     } else {
@@ -425,6 +434,8 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
         return newTop;
       });
     }
+
+    return moved;
   });
 
   // Since this added in global,should use ref to keep update
