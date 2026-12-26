@@ -237,14 +237,46 @@ describe('List.scrollWidth', () => {
       },
     );
 
+    it('keeps the parent still when a pending scrollTo moves the nested list off its edge', () => {
+      const outer = React.createRef<ListRef>();
+      const inner = React.createRef<ListRef>();
+      const props = {
+        data: genData(1),
+        itemKey: 'id',
+        itemHeight: ITEM_HEIGHT,
+        height: 100,
+        scrollWidth: 1000,
+      };
+      const { getByText } = render(
+        <List {...props} ref={outer}>
+          {() => (
+            <div>
+              <List {...props} ref={inner}>
+                {() => <div>Nested item</div>}
+              </List>
+            </div>
+          )}
+        </List>,
+      );
+      act(() => inner.current.scrollTo({ left: 1000 }));
+
+      act(() => {
+        React.startTransition(() => inner.current.scrollTo({ left: 500 }));
+        fireEvent.wheel(getByText('Nested item'), { deltaX: 30 });
+      });
+      expect(inner.current.getScrollInfo().x).toBe(530);
+      expect(outer.current.getScrollInfo().x).toBe(0);
+    });
+
     it('scrolls the parent sideways over a nested list without scrollWidth', () => {
       const outer = React.createRef<ListRef>();
+      const inner = React.createRef<ListRef>();
       const props = { itemKey: 'id', height: 100, itemHeight: ITEM_HEIGHT };
       const { getByText } = render(
         <List {...props} data={genData(1)} scrollWidth={1000} ref={outer}>
           {() => (
             <div>
-              <List {...props} data={genData(100)}>
+              <List {...props} data={genData(100)} ref={inner}>
                 {({ id }) => <div>Nested {id}</div>}
               </List>
             </div>
@@ -254,6 +286,12 @@ describe('List.scrollWidth', () => {
 
       fireEvent.wheel(getByText('Nested 0'), { deltaX: 30 });
       expect(outer.current.getScrollInfo().x).toBe(30);
+
+      // Each list follows its own axis when the next event is diagonal
+      fireEvent.wheel(getByText('Nested 0'), { deltaX: 10, deltaY: 30 });
+      act(() => jest.advanceTimersByTime(100));
+      expect(outer.current.getScrollInfo().x).toBe(40);
+      expect(inner.current.getScrollInfo().y).toBe(30);
     });
 
     it('reports the position when a wheel event reaches the edge after scrollTo', async () => {
