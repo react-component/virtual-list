@@ -9,7 +9,7 @@ import type { InnerProps } from './Filler';
 import Filler from './Filler';
 import useChildren from './hooks/useChildren';
 import useDiffItem from './hooks/useDiffItem';
-import useFrameWheel from './hooks/useFrameWheel';
+import useFrameWheel, { canScrollInChild } from './hooks/useFrameWheel';
 import { useGetSize } from './hooks/useGetSize';
 import useHeights from './hooks/useHeights';
 import useMobileTouchMove from './hooks/useMobileTouchMove';
@@ -485,7 +485,12 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
       // scrolling at top/bottom limit
       const scrollingUpAtTop = isScrollAtTop && e.detail < 0;
       const scrollingDownAtBottom = isScrollAtBottom && e.detail > 0;
-      if (useVirtual && !scrollingUpAtTop && !scrollingDownAtBottom) {
+      if (
+        useVirtual &&
+        !scrollingUpAtTop &&
+        !scrollingDownAtBottom &&
+        !canScrollInChild(e, e.detail)
+      ) {
         e.preventDefault();
       }
     }

@@ -336,6 +336,47 @@ describe('List.Scroll', () => {
     expect(preventDefault).toHaveBeenCalled();
   });
 
+  it.each([
+    ['auto', 0, 10, true],
+    ['scroll', 100, -10, true],
+    ['auto', 100, 10, false],
+    ['auto', 0, -10, false],
+    ['hidden', 0, 10, false],
+  ])('nested overflow %s at %i with wheel delta %i', async (overflowY, top, deltaY, native) => {
+    const { container } = genList({
+      itemHeight: 20,
+      height: 100,
+      data: genData(100),
+      children: ({ id }) => (
+        <li style={{ overflowY }}>
+          <span>{id}</span>
+        </li>
+      ),
+    });
+    const holder = getHolder(container);
+    fireEvent.scroll(holder, { target: { scrollTop: 10 } });
+    const inner = holder.querySelector('li');
+    Object.defineProperty(inner, 'scrollHeight', { value: 200 });
+    inner.scrollTop = top;
+    const target = inner.querySelector('span');
+    const event = createEvent.wheel(target, { deltaY });
+    const pixelEvent = new CustomEvent('MozMousePixelScroll', {
+      bubbles: true,
+      cancelable: true,
+      detail: deltaY,
+    });
+
+    await act(async () => {
+      fireEvent(target, event);
+      fireEvent(target, pixelEvent);
+      jest.runAllTimers();
+    });
+
+    expect(event.defaultPrevented).toBe(!native);
+    expect(pixelEvent.defaultPrevented).toBe(!native);
+    expect(holder.scrollTop).toBe(native ? 10 : 10 + deltaY);
+  });
+
   it('keeps a queued wheel scroll when a nested list handles the next event', async () => {
     const { container } = genList({
       itemHeight: 20,

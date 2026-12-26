@@ -8,6 +8,22 @@ interface FireFoxDOMMouseScrollEvent {
   preventDefault: VoidFunction;
 }
 
+export function canScrollInChild(event: Event, deltaY: number) {
+  let node = event.target as Element;
+  while (node && node !== event.currentTarget) {
+    const { clientHeight, scrollHeight, scrollTop } = node;
+    const hasRoom = deltaY < 0 ? scrollTop > 0 : scrollTop + clientHeight < scrollHeight;
+    if (clientHeight && hasRoom) {
+      const { overflowY } = getComputedStyle(node);
+      if (overflowY === 'auto' || overflowY === 'scroll') {
+        return true;
+      }
+    }
+    node = node.parentElement;
+  }
+  return false;
+}
+
 export default function useFrameWheel(
   inVirtual: boolean,
   isScrollAtTop: boolean,
@@ -36,6 +52,9 @@ export default function useFrameWheel(
   );
 
   function onWheelY(e: WheelEvent, deltaY: number) {
+    // Leave the wheel to a native scroller until it reaches its boundary.
+    if (deltaY && canScrollInChild(e, deltaY)) return;
+
     // Do nothing when scroll at the edge, Skip check when is in scroll
     if (originScroll(false, deltaY)) return;
 
