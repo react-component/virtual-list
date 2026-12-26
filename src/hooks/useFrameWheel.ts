@@ -12,11 +12,17 @@ export function canScrollInChild(event: Event, deltaY: number) {
   let node = event.target as Element;
   while (node && node !== event.currentTarget) {
     const { clientHeight, scrollHeight, scrollTop } = node;
-    const hasRoom = deltaY < 0 ? scrollTop > 0 : scrollTop + clientHeight < scrollHeight;
-    if (clientHeight && hasRoom) {
-      const { overflowY } = getComputedStyle(node);
+    if (clientHeight && scrollHeight > clientHeight) {
+      const { overflowY, display, flexDirection } = getComputedStyle(node);
       if (overflowY === 'auto' || overflowY === 'scroll') {
-        return true;
+        // A reversed flex column scrolls from a negative offset up to zero.
+        const reversed =
+          (display === 'flex' || display === 'inline-flex') && flexDirection === 'column-reverse';
+        const range = scrollHeight - clientHeight;
+        const offset = reversed ? scrollTop + range : scrollTop;
+        if (deltaY < 0 ? offset > 0 : offset < range) {
+          return true;
+        }
       }
     }
     node = node.parentElement;

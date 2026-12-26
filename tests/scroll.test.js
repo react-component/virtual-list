@@ -342,13 +342,17 @@ describe('List.Scroll', () => {
     ['auto', 100, 10, false],
     ['auto', 0, -10, false],
     ['hidden', 0, 10, false],
-  ])('nested overflow %s at %i with wheel delta %i', async (overflowY, top, deltaY, native) => {
+    ['auto', 0, 10, false, 'column-reverse'],
+    ['auto', 0, -10, true, 'column-reverse'],
+    ['auto', -50, 10, true, 'column-reverse'],
+    ['auto', -100, -10, false, 'column-reverse'],
+  ])('overflow %s at %i, wheel %i', async (overflowY, top, deltaY, native, flexDirection = '') => {
     const { container } = genList({
       itemHeight: 20,
       height: 100,
       data: genData(100),
       children: ({ id }) => (
-        <li style={{ overflowY }}>
+        <li style={{ overflowY, display: flexDirection ? 'flex' : undefined, flexDirection }}>
           <span>{id}</span>
         </li>
       ),
