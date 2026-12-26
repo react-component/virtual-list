@@ -157,13 +157,7 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
   // =============================== Item Key ===============================
 
   const [offsetTop, setOffsetTop] = useState(0);
-  const [offsetLeft, setOffsetLeftState] = useState(0);
-  // A wheel event can arrive before React commits a queued scrollTo.
-  const pendingLeft = useRef(0);
-  function setOffsetLeft(left: number) {
-    pendingLeft.current = left;
-    setOffsetLeftState(left);
-  }
+  const [offsetLeft, setOffsetLeft] = useState(0);
   const [scrollMoving, setScrollMoving] = useState(false);
 
   const onScrollbarStartMove = () => {
@@ -414,13 +408,16 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
   };
 
   const onWheelDelta: Parameters<typeof useFrameWheel>[6] = useEvent((offsetXY, fromHorizontal) => {
-    if (fromHorizontal) {
-      const left = pendingLeft.current;
-      const next = keepInHorizontalRange(left + (isRTL ? -offsetXY : offsetXY));
-      if (next === left) return false;
+    let moved = false;
 
+    if (fromHorizontal) {
       flushSync(() => {
-        setOffsetLeft(next);
+        setOffsetLeft((left) => {
+          const nextOffsetLeft = keepInHorizontalRange(left + (isRTL ? -offsetXY : offsetXY));
+          moved = nextOffsetLeft !== left;
+
+          return nextOffsetLeft;
+        });
       });
 
       triggerScroll();
@@ -431,7 +428,8 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
         return newTop;
       });
     }
-    return true;
+
+    return moved;
   });
 
   // Since this added in global,should use ref to keep update

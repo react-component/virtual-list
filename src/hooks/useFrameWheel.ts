@@ -3,11 +3,6 @@ import { useRef } from 'react';
 import isFF from '../utils/isFirefox';
 import useOriginScroll from './useOriginScroll';
 
-type VirtualWheelEvent = WheelEvent & {
-  _virtualHandled?: boolean;
-  _virtualHorizontal?: 'x' | 'sx';
-};
-
 interface FireFoxDOMMouseScrollEvent {
   detail: number;
   preventDefault: VoidFunction;
@@ -21,7 +16,7 @@ export default function useFrameWheel(
   isScrollAtRight: boolean,
   horizontalScroll: boolean,
   /***
-   * Return true when the list consumes the delta.
+   * Return `true` when a horizontal wheel moved the list
    */
   onWheelDelta: (offset: number, horizontal: boolean) => boolean,
 ): [(e: WheelEvent) => void, (e: FireFoxDOMMouseScrollEvent) => void] {
@@ -40,11 +35,19 @@ export default function useFrameWheel(
     isScrollAtRight,
   );
 
-  function onWheelY(event: VirtualWheelEvent, deltaY: number) {
+  function onWheelY(e: WheelEvent, deltaY: number) {
     // Do nothing when scroll at the edge, Skip check when is in scroll
     if (originScroll(false, deltaY)) return;
 
-    event._virtualHandled = true;
+    // Skip if nest List has handled this event
+    const event = e as WheelEvent & {
+      _virtualHandled?: boolean;
+    };
+    if (!event._virtualHandled) {
+      event._virtualHandled = true;
+    } else {
+      return;
+    }
 
     raf.cancel(nextFrameRef.current);
     offsetRef.current += deltaY;
@@ -64,9 +67,13 @@ export default function useFrameWheel(
     });
   }
 
-  function onWheelX(event: VirtualWheelEvent, deltaX: number) {
-    if (onWheelDelta(deltaX, true)) {
-      event._virtualHandled = true;
+  function onWheelX(e: WheelEvent, deltaX: number) {
+    // Only one of the nested lists moves. The parent takes over at the edge of the inner one
+    const event = e as WheelEvent & {
+      _virtualHandledX?: boolean;
+    };
+    if (!event._virtualHandledX) {
+      event._virtualHandledX = onWheelDelta(deltaX, true);
     }
 
     if (!isFF) {
@@ -78,19 +85,14 @@ export default function useFrameWheel(
   const wheelDirectionRef = useRef<'x' | 'y' | 'sx' | null>(null);
   const wheelDirectionCleanRef = useRef<number>(null);
 
-  function onWheel(event: VirtualWheelEvent) {
-    if (!inVirtual || event._virtualHandled) return;
+  function onWheel(event: WheelEvent) {
+    if (!inVirtual) return;
 
     // Wait for 2 frame to clean direction
     raf.cancel(wheelDirectionCleanRef.current);
     wheelDirectionCleanRef.current = raf(() => {
       wheelDirectionRef.current = null;
     }, 2);
-
-    // Preserve the inner list's locked axis during boundary handoff.
-    if (event._virtualHorizontal) {
-      wheelDirectionRef.current = event._virtualHorizontal;
-    }
 
     const { deltaX, deltaY, shiftKey } = event;
 
@@ -117,7 +119,6 @@ export default function useFrameWheel(
     if (wheelDirectionRef.current === 'y') {
       onWheelY(event, mergedDeltaY);
     } else {
-      event._virtualHorizontal = wheelDirectionRef.current;
       onWheelX(event, mergedDeltaX);
     }
   }
