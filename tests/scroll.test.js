@@ -342,17 +342,27 @@ describe('List.Scroll', () => {
     ['auto', 100, 10, false],
     ['auto', 0, -10, false],
     ['hidden', 0, 10, false],
-    ['auto', 0, 10, false, 'column-reverse'],
-    ['auto', 0, -10, true, 'column-reverse'],
-    ['auto', -50, 10, true, 'column-reverse'],
-    ['auto', -100, -10, false, 'column-reverse'],
-  ])('overflow %s at %i, wheel %i', async (overflowY, top, deltaY, native, flexDirection = '') => {
+    ['auto', 0, 10, true, { writingMode: 'vertical-rl', flexDirection: 'column-reverse' }],
+    ['auto', 0, -10, false, { writingMode: 'vertical-rl', flexDirection: 'column-reverse' }],
+    ['auto', 0, -10, true, { writingMode: 'vertical-lr', flexDirection: 'row-reverse' }],
+    [
+      'auto',
+      0,
+      10,
+      true,
+      { writingMode: 'vertical-lr', flexDirection: 'row-reverse', direction: 'rtl' },
+    ],
+    ['auto', 0, 10, false, { flexDirection: 'column-reverse' }],
+    ['auto', 0, -10, true, { flexDirection: 'column-reverse' }],
+    ['auto', -50, 10, true, { flexDirection: 'column-reverse' }],
+    ['auto', -100, -10, false, { flexDirection: 'column-reverse' }],
+  ])('overflow %s at %i, wheel %i', async (overflowY, top, deltaY, native, style = {}) => {
     const { container } = genList({
       itemHeight: 20,
       height: 100,
       data: genData(100),
       children: ({ id }) => (
-        <li style={{ overflowY, display: flexDirection ? 'flex' : undefined, flexDirection }}>
+        <li style={{ overflowY, display: style.flexDirection ? 'flex' : undefined, ...style }}>
           <span>{id}</span>
         </li>
       ),

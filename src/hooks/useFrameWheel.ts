@@ -13,11 +13,15 @@ export function canScrollInChild(event: Event, deltaY: number) {
   while (node && node !== event.currentTarget) {
     const { clientHeight, scrollHeight, scrollTop } = node;
     if (clientHeight && scrollHeight > clientHeight) {
-      const { overflowY, display, flexDirection } = getComputedStyle(node);
+      const { overflowY, display, flexDirection, writingMode, direction } = getComputedStyle(node);
       if (overflowY === 'auto' || overflowY === 'scroll') {
-        // A reversed flex column scrolls from a negative offset up to zero.
-        const reversed =
-          (display === 'flex' || display === 'inline-flex') && flexDirection === 'column-reverse';
+        // In vertical writing modes the inline axis, not the block axis, is vertical.
+        const flex = display === 'flex' || display === 'inline-flex';
+        const vertical = writingMode?.startsWith('vertical') || writingMode?.startsWith('sideways');
+        const inlineReversed = (direction === 'rtl') !== (writingMode === 'sideways-lr');
+        const reversed = vertical
+          ? inlineReversed !== (flex && flexDirection === 'row-reverse')
+          : flex && flexDirection === 'column-reverse';
         const range = scrollHeight - clientHeight;
         const offset = reversed ? scrollTop + range : scrollTop;
         if (deltaY < 0 ? offset > 0 : offset < range) {
