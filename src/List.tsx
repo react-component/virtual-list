@@ -157,7 +157,13 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
   // =============================== Item Key ===============================
 
   const [offsetTop, setOffsetTop] = useState(0);
-  const [offsetLeft, setOffsetLeft] = useState(0);
+  const [offsetLeft, setOffsetLeftState] = useState(0);
+  // Latest position, even if React has not rendered it yet
+  const latestLeftRef = useRef(0);
+  const setOffsetLeft = (left: number) => {
+    latestLeftRef.current = left;
+    setOffsetLeftState(left);
+  };
   const [scrollMoving, setScrollMoving] = useState(false);
 
   const onScrollbarStartMove = () => {
@@ -411,13 +417,12 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
     let moved = false;
 
     if (fromHorizontal) {
-      flushSync(() => {
-        setOffsetLeft((left) => {
-          const nextOffsetLeft = keepInHorizontalRange(left + (isRTL ? -offsetXY : offsetXY));
-          moved = nextOffsetLeft !== left;
+      const left = latestLeftRef.current;
+      const nextOffsetLeft = keepInHorizontalRange(left + (isRTL ? -offsetXY : offsetXY));
+      moved = nextOffsetLeft !== left;
 
-          return nextOffsetLeft;
-        });
+      flushSync(() => {
+        setOffsetLeft(nextOffsetLeft);
       });
 
       triggerScroll();
