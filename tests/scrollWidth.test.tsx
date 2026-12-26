@@ -268,6 +268,59 @@ describe('List.scrollWidth', () => {
       expect(outer.current.getScrollInfo().x).toBe(0);
     });
 
+    it.each([
+      { direction: 'ltr', left: 0, scrollWidth: 100, parentLeft: 30 },
+      { direction: 'ltr', left: 390, scrollWidth: 500, parentLeft: 0 },
+      { direction: 'ltr', left: 900, scrollWidth: 500, parentLeft: 30 },
+      { direction: 'rtl', left: 900, scrollWidth: 500, parentLeft: 30 },
+    ] as const)(
+      'scrolls the parent by $parentLeft when the nested $direction list at $left shrinks to $scrollWidth',
+      async ({ direction, left, scrollWidth, parentLeft }) => {
+        const sign = direction === 'rtl' ? -1 : 1;
+        const outer = React.createRef<ListRef>();
+        const inner = React.createRef<ListRef>();
+        const props = {
+          data: genData(1),
+          itemKey: 'id',
+          itemHeight: ITEM_HEIGHT,
+          height: 100,
+          direction,
+        };
+        const Demo = () => {
+          const [width, setWidth] = React.useState(1000);
+          return (
+            <List {...props} scrollWidth={1000} ref={outer}>
+              {() => (
+                <div>
+                  <button onClick={() => setWidth(scrollWidth)}>Shrink</button>
+                  <List {...props} scrollWidth={width} ref={inner}>
+                    {() => <div>Nested item</div>}
+                  </List>
+                </div>
+              )}
+            </List>
+          );
+        };
+        const { container, getByText } = render(<Demo />);
+        await act(async () => {
+          container.querySelectorAll('.rc-virtual-list-holder').forEach((target) => {
+            onLibResize([{ target } as ResizeObserverEntry]);
+          });
+          await Promise.resolve();
+        });
+        act(() => {
+          inner.current.scrollTo({ left });
+        });
+
+        act(() => {
+          fireEvent.click(getByText('Shrink'));
+          fireEvent.wheel(getByText('Nested item'), { deltaX: sign * 30 });
+        });
+        expect(inner.current.getScrollInfo().x).toBe(sign * (scrollWidth - holderWidth));
+        expect(outer.current.getScrollInfo().x).toBe(sign * parentLeft);
+      },
+    );
+
     it('scrolls the parent sideways over a nested list without scrollWidth', () => {
       const outer = React.createRef<ListRef>();
       const inner = React.createRef<ListRef>();

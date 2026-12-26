@@ -418,12 +418,13 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
 
     if (fromHorizontal) {
       const left = latestLeftRef.current;
-      const nextOffsetLeft = keepInHorizontalRange(left + (isRTL ? -offsetXY : offsetXY));
-      moved = nextOffsetLeft !== left;
+      const delta = isRTL ? -offsetXY : offsetXY;
 
       flushSync(() => {
-        setOffsetLeft(nextOffsetLeft);
+        setOffsetLeft(keepInHorizontalRange(left + delta));
       });
+      // Check after rendering, since a new `scrollWidth` can also move the list
+      moved = (latestLeftRef.current - left) * delta > 0;
 
       triggerScroll();
     } else {
