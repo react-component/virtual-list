@@ -73,13 +73,19 @@ const ScrollBar = React.forwardRef<ScrollBarRef, ScrollBarProps>((props, ref) =>
 
   // ======================= Visible ========================
   const [visible, setVisible] = React.useState(showScrollBar);
+  const visibleRef = React.useRef(false);
   const visibleTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const delayHidden = () => {
     if (showScrollBar === true || showScrollBar === false) return;
     clearTimeout(visibleTimeoutRef.current);
-    setVisible(true);
+    // Setting `true` again on every scroll would still make React schedule an update.
+    if (!visibleRef.current) {
+      visibleRef.current = true;
+      setVisible(true);
+    }
     visibleTimeoutRef.current = setTimeout(() => {
+      visibleRef.current = false;
       setVisible(false);
     }, 3000);
   };
