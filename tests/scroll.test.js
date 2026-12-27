@@ -284,6 +284,32 @@ describe('List.Scroll', () => {
       expect(container.querySelector('ul').scrollTop).toEqual(600);
     });
 
+    it('auto align scrolls when the target is inside the offset area', () => {
+      const { scrollTo, container } = presetList();
+      const ul = container.querySelector('ul');
+      const offset = ({ align }) => (align === 'top' ? 30 : 0);
+
+      // Row 30 starts at 600, 10px below the viewport top, so 20px of it is covered
+      scrollTo(590);
+      scrollTo({ index: 30, offset });
+      expect(ul.scrollTop).toEqual(570);
+
+      // Already clear of the covered area
+      scrollTo(560);
+      scrollTo({ index: 30, offset });
+      expect(ul.scrollTop).toEqual(560);
+    });
+
+    it('auto align keeps the bottom offset for a visible target', () => {
+      const { scrollTo, container } = presetList();
+      const ul = container.querySelector('ul');
+
+      // Row 30 ends at 620, right at the viewport bottom
+      scrollTo(520);
+      scrollTo({ index: 30, offset: 10 });
+      expect(ul.scrollTop).toEqual(530);
+    });
+
     it('fallbacks invalid function offset to zero', () => {
       const { scrollTo, container } = presetList();
       const offset = jest.fn(() => NaN);

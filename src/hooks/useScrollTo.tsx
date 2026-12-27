@@ -142,9 +142,11 @@ export default function useScrollTo<T>(
           default: {
             const { scrollTop } = containerRef.current;
             const scrollBottom = scrollTop + height;
-            if (itemTop < scrollTop) {
+            const topOffset = getOffset(rawOffset, { getSize, align: 'top' });
+            const bottomOffset = getOffset(rawOffset, { getSize, align: 'bottom' });
+            if (itemTop - topOffset < scrollTop) {
               newTargetAlign = 'top';
-            } else if (itemBottom > scrollBottom) {
+            } else if (itemBottom + bottomOffset > scrollBottom) {
               newTargetAlign = 'bottom';
             }
           }
