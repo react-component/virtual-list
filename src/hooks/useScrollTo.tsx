@@ -194,7 +194,7 @@ export default function useScrollTo<T>(
     } else if (arg && typeof arg === 'object') {
       let index: number;
       let key: React.Key;
-      const { align } = arg;
+      const { align = 'auto' } = arg;
 
       if ('index' in arg) {
         ({ index } = arg);

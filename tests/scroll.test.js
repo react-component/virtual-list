@@ -267,6 +267,7 @@ describe('List.Scroll', () => {
           return 0;
         },
       });
+      expect(belowAligns[0]).toBe('auto');
       expect(belowAligns).toContain('bottom');
       expect(container.querySelector('ul').scrollTop).toEqual(520);
 
@@ -280,6 +281,7 @@ describe('List.Scroll', () => {
           return 0;
         },
       });
+      expect(aboveAligns[0]).toBe('auto');
       expect(aboveAligns).toContain('top');
       expect(container.querySelector('ul').scrollTop).toEqual(600);
     });
