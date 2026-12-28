@@ -310,6 +310,21 @@ describe('List.Scroll', () => {
       expect(ul.scrollTop).toEqual(530);
     });
 
+    it('auto align is stable when the target does not fit with its offsets', () => {
+      const { scrollTo, container } = presetList();
+      const ul = container.querySelector('ul');
+
+      // 45 + 20 + 45 is more than the 100px viewport, so both edges can't be clear at once
+      [590, 0].forEach((from) => {
+        scrollTo(from);
+
+        for (let i = 0; i < 3; i += 1) {
+          scrollTo({ index: 30, offset: 45 });
+          expect(ul.scrollTop).toEqual(555);
+        }
+      });
+    });
+
     it('fallbacks invalid function offset to zero', () => {
       const { scrollTo, container } = presetList();
       const offset = jest.fn(() => NaN);

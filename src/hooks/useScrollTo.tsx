@@ -144,7 +144,9 @@ export default function useScrollTo<T>(
             const scrollBottom = scrollTop + height;
             const topOffset = getOffset(rawOffset, { getSize, align: 'top' });
             const bottomOffset = getOffset(rawOffset, { getSize, align: 'bottom' });
-            if (itemTop - topOffset < scrollTop) {
+            // Both edges can't be clear at once: always use top, or repeated calls would alternate
+            const overflow = itemBottom - itemTop + topOffset + bottomOffset > height;
+            if (overflow || itemTop - topOffset < scrollTop) {
               newTargetAlign = 'top';
             } else if (itemBottom + bottomOffset > scrollBottom) {
               newTargetAlign = 'bottom';
