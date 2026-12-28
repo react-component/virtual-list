@@ -502,9 +502,9 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
     };
   }, [useVirtual, isScrollAtTop, isScrollAtBottom]);
 
-  // Sync scroll left
+  // Sync scroll left, including a reset when horizontal scrolling is removed.
   useLayoutEffect(() => {
-    if (scrollWidth) {
+    if (scrollWidth || offsetLeft) {
       const newOffsetLeft = keepInHorizontalRange(offsetLeft);
       setOffsetLeft(newOffsetLeft);
       triggerScroll({ x: newOffsetLeft });
