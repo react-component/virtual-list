@@ -52,11 +52,11 @@ describe('useScrollDrag', () => {
     beginDrag();
   });
 
-  it('recovers when the primary-button release did not reach the document', () => {
+  it.each([0, 2])('recovers from a missed primary-button release (buttons: %i)', (buttons) => {
     const { onScrollOffset, beginDrag } = setup();
     beginDrag();
 
-    fireEvent.mouseMove(document, { clientY: 125, buttons: 2 });
+    fireEvent.mouseMove(document, { clientY: 125, buttons });
     act(() => jest.advanceTimersByTime(100));
     expect(onScrollOffset).not.toHaveBeenCalled();
 
