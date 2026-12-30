@@ -94,6 +94,27 @@ describe('List.Basic', () => {
       mockElement.mockRestore();
     });
 
+    it('does not scan distant rows when scrolling a uniform list', () => {
+      scrollTop = 0;
+      const itemKey = jest.fn((item) => item.id);
+      const { container } = genList({ itemHeight: 20, height: 100, itemKey, data: genData(10000) });
+
+      // Include the preceding row at an exact boundary and overscan past the end.
+      itemKey.mockClear();
+      scrollTop = 1000;
+      fireEvent.scroll(getHolder(container));
+      expect(getFiller(container).style.height).toBe('200000px');
+      expect(getOffsetY(container)).toBe(980);
+      expect(Array.from(container.querySelectorAll('li'), (li) => Number(li.textContent))).toEqual([
+        49, 50, 51, 52, 53, 54, 55, 56,
+      ]);
+      expect(itemKey.mock.calls.length).toBeLessThan(100);
+
+      scrollTop += 1;
+      fireEvent.scroll(getHolder(container));
+      expect(getOffsetY(container)).toBe(1000);
+    });
+
     it('scroll it', () => {
       const onVisibleChange = jest.fn();
 
@@ -215,6 +236,17 @@ describe('List.Basic', () => {
 
     afterAll(() => {
       mockElement.mockRestore();
+    });
+
+    it('uses measured heights once they differ from the estimate', async () => {
+      const { container } = genList({ itemHeight: 10, height: 40, data: genData(100) });
+      await act(async () => {
+        onLibResize([{ target: getInner(container) }]);
+        await Promise.resolve();
+      });
+      // Six initially rendered rows measure 20px, the rest are still estimated.
+      expect(getFiller(container).style.height).toBe('1060px');
+      expect(container.querySelectorAll('li')).toHaveLength(4);
     });
 
     it('work', async () => {
