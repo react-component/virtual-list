@@ -8,9 +8,11 @@ import { spyElementPrototypes } from './utils/domHook';
 jest.mock('@rc-component/util/lib/hooks/useLayoutEffect', () => {
   const { NODE_ENV } = process.env;
   process.env.NODE_ENV = 'development';
-  const hooks = jest.requireActual('@rc-component/util/lib/hooks/useLayoutEffect');
-  process.env.NODE_ENV = NODE_ENV;
-  return hooks;
+  try {
+    return jest.requireActual('@rc-component/util/lib/hooks/useLayoutEffect');
+  } finally {
+    process.env.NODE_ENV = NODE_ENV;
+  }
 });
 
 describe('List.KeyRepeat', () => {
@@ -52,18 +54,22 @@ describe('List.KeyRepeat', () => {
 
     const { container } = render(<Demo />);
     const onError = jest.fn((event) => event.preventDefault());
+    const { IS_REACT_ACT_ENVIRONMENT } = global;
     window.addEventListener('error', onError);
 
-    // Without `act`, the effects of one key press are still pending at the next one.
-    global.IS_REACT_ACT_ENVIRONMENT = false;
-    for (let i = 0; i < 80; i += 1) {
-      container
-        .querySelector('input')
-        .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
-      await Promise.resolve();
+    try {
+      // Without `act`, the effects of one key press are still pending at the next one.
+      global.IS_REACT_ACT_ENVIRONMENT = false;
+      for (let i = 0; i < 80; i += 1) {
+        container
+          .querySelector('input')
+          .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+        await Promise.resolve();
+      }
+    } finally {
+      global.IS_REACT_ACT_ENVIRONMENT = IS_REACT_ACT_ENVIRONMENT;
+      window.removeEventListener('error', onError);
     }
-    global.IS_REACT_ACT_ENVIRONMENT = true;
-    window.removeEventListener('error', onError);
 
     expect(onError).not.toHaveBeenCalled();
     expect(container.querySelector('.rc-virtual-list-holder').scrollTop).toBe(1520);
