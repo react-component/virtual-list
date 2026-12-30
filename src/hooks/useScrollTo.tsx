@@ -22,8 +22,11 @@ export interface ScrollOffsetInfo {
    * Resolved align direction. For `auto` this reads `'auto'` on the first
    * measure pass (before the direction is decided) and settles to
    * `'top'`/`'bottom'` on the pass that actually positions the item.
+   * To choose the direction, `auto` also calls the offset function with both
+   * `'top'` and `'bottom'`, so it can't rely on receiving only the final one.
    *
    * 已解析的对齐方向。auto 在首帧测量时仍是 'auto'，定向后变 'top'/'bottom'。
+   * auto 在确定方向前，还会分别以 'top' 和 'bottom' 调用 offset 函数。
    */
   align: ScrollAlign;
 }

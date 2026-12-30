@@ -325,6 +325,31 @@ describe('List.Scroll', () => {
       });
     });
 
+    it('auto align keeps a measured row taller than the viewport at the top', () => {
+      const listRef = React.createRef();
+      const { container } = genList({
+        itemHeight: 20,
+        height: 100,
+        data: genData(100),
+        ref: listRef,
+        children: ({ id }) => <li data-height={id === '30' ? 120 : 20}>{id}</li>,
+      });
+      const ul = container.querySelector('ul');
+      const scrollTo = (arg) => {
+        act(() => {
+          listRef.current.scrollTo(arg);
+          jest.runAllTimers();
+        });
+      };
+
+      // Render row 30 first so that it is measured: it takes 600 to 720
+      scrollTo(550);
+      for (let i = 0; i < 3; i += 1) {
+        scrollTo({ index: 30 });
+        expect(ul.scrollTop).toEqual(600);
+      }
+    });
+
     it('fallbacks invalid function offset to zero', () => {
       const { scrollTo, container } = presetList();
       const offset = jest.fn(() => NaN);
