@@ -115,6 +115,19 @@ describe('List.Basic', () => {
       expect(getOffsetY(container)).toBe(1000);
     });
 
+    it('keeps the last fractional-height row when the viewport ends exactly at the bottom', () => {
+      scrollTop = 0;
+      const { container } = genList({ itemHeight: 19.5, height: 100, data: genData(100) });
+      scrollTop = 1850;
+      fireEvent.scroll(getHolder(container));
+
+      expect(getFiller(container).style.height).toBe('1950px');
+      expect(getOffsetY(container)).toBe(1833);
+      expect(Array.from(container.querySelectorAll('li'), (li) => Number(li.textContent))).toEqual([
+        94, 95, 96, 97, 98, 99,
+      ]);
+    });
+
     it('scroll it', () => {
       const onVisibleChange = jest.fn();
 
