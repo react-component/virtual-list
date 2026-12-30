@@ -269,13 +269,16 @@ describe('List.scrollWidth', () => {
     });
 
     it.each([
-      { direction: 'ltr', left: 0, scrollWidth: 100, parentLeft: 30 },
-      { direction: 'ltr', left: 390, scrollWidth: 500, parentLeft: 0 },
-      { direction: 'ltr', left: 900, scrollWidth: 500, parentLeft: 30 },
-      { direction: 'rtl', left: 900, scrollWidth: 500, parentLeft: 30 },
+      { direction: 'ltr', left: 0, scrollWidth: 100, delta: 30, innerLeft: 0, parentLeft: 30 },
+      { direction: 'ltr', left: 390, scrollWidth: 500, delta: 30, innerLeft: 400, parentLeft: 0 },
+      { direction: 'ltr', left: 900, scrollWidth: 500, delta: 30, innerLeft: 400, parentLeft: 30 },
+      { direction: 'rtl', left: 900, scrollWidth: 500, delta: 30, innerLeft: 400, parentLeft: 30 },
+      { direction: 'ltr', left: 900, scrollWidth: 500, delta: -30, innerLeft: 370, parentLeft: 0 },
+      { direction: 'rtl', left: 900, scrollWidth: 500, delta: -30, innerLeft: 370, parentLeft: 0 },
+      { direction: 'ltr', left: 900, scrollWidth: 2000, delta: 30, innerLeft: 930, parentLeft: 0 },
     ] as const)(
-      'scrolls the parent by $parentLeft when the nested $direction list at $left shrinks to $scrollWidth',
-      async ({ direction, left, scrollWidth, parentLeft }) => {
+      'moves the nested $direction list from $left to $innerLeft and the parent to $parentLeft when scrollWidth becomes $scrollWidth',
+      async ({ direction, left, scrollWidth, delta, innerLeft, parentLeft }) => {
         const sign = direction === 'rtl' ? -1 : 1;
         const outer = React.createRef<ListRef>();
         const inner = React.createRef<ListRef>();
@@ -292,7 +295,7 @@ describe('List.scrollWidth', () => {
             <List {...props} scrollWidth={1000} ref={outer}>
               {() => (
                 <div>
-                  <button onClick={() => setWidth(scrollWidth)}>Shrink</button>
+                  <button onClick={() => setWidth(scrollWidth)}>Resize</button>
                   <List {...props} scrollWidth={width} ref={inner}>
                     {() => <div>Nested item</div>}
                   </List>
@@ -313,10 +316,10 @@ describe('List.scrollWidth', () => {
         });
 
         act(() => {
-          fireEvent.click(getByText('Shrink'));
-          fireEvent.wheel(getByText('Nested item'), { deltaX: sign * 30 });
+          fireEvent.click(getByText('Resize'));
+          fireEvent.wheel(getByText('Nested item'), { deltaX: sign * delta });
         });
-        expect(inner.current.getScrollInfo().x).toBe(sign * (scrollWidth - holderWidth));
+        expect(inner.current.getScrollInfo().x).toBe(sign * innerLeft);
         expect(outer.current.getScrollInfo().x).toBe(sign * parentLeft);
       },
     );
@@ -324,7 +327,6 @@ describe('List.scrollWidth', () => {
     it.each([
       { direction: 'ltr', left: 100, scrollWidth: undefined, deltaX: -30, parentDelta: -30 },
       { direction: 'rtl', left: 100, scrollWidth: undefined, deltaX: 30, parentDelta: 30 },
-      { direction: 'ltr', left: 900, scrollWidth: 500, deltaX: -30, parentDelta: 0 },
     ] as const)(
       'scrolls the $direction parent by $parentDelta when the scrollWidth of the nested list at $left becomes $scrollWidth',
       ({ direction, left, scrollWidth, deltaX, parentDelta }) => {
@@ -366,6 +368,42 @@ describe('List.scrollWidth', () => {
         expect(outer.current.getScrollInfo().x).toBe(x + parentDelta);
       },
     );
+
+    it('takes the step from where an effect scrolls the nested list when scrollWidth changes', () => {
+      const outer = React.createRef<ListRef>();
+      const inner = React.createRef<ListRef>();
+      const props = { data: genData(1), itemKey: 'id', itemHeight: ITEM_HEIGHT, height: 100 };
+      const Demo = () => {
+        const [width, setWidth] = React.useState(1000);
+        React.useEffect(() => {
+          inner.current.scrollTo({ left: 200 });
+        }, [width]);
+        return (
+          <List {...props} scrollWidth={1000} ref={outer}>
+            {() => (
+              <div>
+                <button onClick={() => setWidth(500)}>Resize</button>
+                <List {...props} scrollWidth={width} ref={inner}>
+                  {() => <div>Nested item</div>}
+                </List>
+              </div>
+            )}
+          </List>
+        );
+      };
+      const { getByText } = render(<Demo />);
+      act(() => {
+        outer.current.scrollTo({ left: 400 });
+        inner.current.scrollTo({ left: 900 });
+      });
+
+      act(() => {
+        fireEvent.click(getByText('Resize'));
+        fireEvent.wheel(getByText('Nested item'), { deltaX: -30 });
+      });
+      expect(inner.current.getScrollInfo().x).toBe(170);
+      expect(outer.current.getScrollInfo().x).toBe(400);
+    });
 
     it('scrolls the parent sideways over a nested list without scrollWidth', () => {
       const outer = React.createRef<ListRef>();

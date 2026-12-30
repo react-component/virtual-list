@@ -420,13 +420,23 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
     if (fromHorizontal) {
       const left = latestLeftRef.current;
       const delta = isRTL ? -offsetXY : offsetXY;
+      const target = keepInHorizontalRange(left + delta);
 
       flushSync(() => {
-        setOffsetLeft(keepInHorizontalRange(left + delta));
+        setOffsetLeft(target);
       });
-      // Check with the range after rendering, since `scrollWidth` can change in the same update
-      const start = keepInLatestRange(left);
-      moved = keepInLatestRange(start + delta) !== start;
+
+      // `scrollWidth` can change in the same update, and an effect can call `scrollTo`. In both
+      // cases take the step again from where the list is now
+      const current = keepInLatestRange(latestLeftRef.current);
+      const start = current === keepInLatestRange(target) ? keepInLatestRange(left) : current;
+      const nextLeft = keepInLatestRange(start + delta);
+      if (nextLeft !== current) {
+        flushSync(() => {
+          setOffsetLeft(nextLeft);
+        });
+      }
+      moved = nextLeft !== start;
 
       triggerScroll();
     } else {
