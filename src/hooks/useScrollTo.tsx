@@ -133,22 +133,38 @@ export default function useScrollTo<T>(
           }
         }
 
+        const getAutoInfo = () => {
+          const topOffset = getOffset(rawOffset, { getSize, align: 'top' });
+          const bottomOffset = getOffset(rawOffset, { getSize, align: 'bottom' });
+          // Both edges can't be clear at once: always use top, or repeated calls would alternate
+          const overflow = itemBottom - itemTop + topOffset + bottomOffset > height;
+
+          return { topOffset, bottomOffset, overflow };
+        };
+
         // Scroll to
         switch (mergedAlign) {
           case 'top':
             targetTop = itemTop - offset;
             break;
-          case 'bottom':
+          case 'bottom': {
             targetTop = itemBottom - height + offset;
+
+            // `auto` may have picked bottom by the estimated height, before the row was measured
+            if (originAlign !== 'bottom') {
+              const { topOffset, overflow } = getAutoInfo();
+              if (overflow) {
+                newTargetAlign = 'top';
+                targetTop = itemTop - topOffset;
+              }
+            }
             break;
+          }
 
           default: {
             const { scrollTop } = containerRef.current;
             const scrollBottom = scrollTop + height;
-            const topOffset = getOffset(rawOffset, { getSize, align: 'top' });
-            const bottomOffset = getOffset(rawOffset, { getSize, align: 'bottom' });
-            // Both edges can't be clear at once: always use top, or repeated calls would alternate
-            const overflow = itemBottom - itemTop + topOffset + bottomOffset > height;
+            const { topOffset, bottomOffset, overflow } = getAutoInfo();
             if (overflow || itemTop - topOffset < scrollTop) {
               newTargetAlign = 'top';
             } else if (itemBottom + bottomOffset > scrollBottom) {
