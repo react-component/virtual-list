@@ -321,6 +321,52 @@ describe('List.scrollWidth', () => {
       },
     );
 
+    it.each([
+      { direction: 'ltr', left: 100, scrollWidth: undefined, deltaX: -30, parentDelta: -30 },
+      { direction: 'rtl', left: 100, scrollWidth: undefined, deltaX: 30, parentDelta: 30 },
+      { direction: 'ltr', left: 900, scrollWidth: 500, deltaX: -30, parentDelta: 0 },
+    ] as const)(
+      'scrolls the $direction parent by $parentDelta when the scrollWidth of the nested list at $left becomes $scrollWidth',
+      ({ direction, left, scrollWidth, deltaX, parentDelta }) => {
+        const outer = React.createRef<ListRef>();
+        const inner = React.createRef<ListRef>();
+        const props = {
+          data: genData(1),
+          itemKey: 'id',
+          itemHeight: ITEM_HEIGHT,
+          height: 100,
+          direction,
+        };
+        const Demo = () => {
+          const [width, setWidth] = React.useState<number>(1000);
+          return (
+            <List {...props} scrollWidth={1000} ref={outer}>
+              {() => (
+                <div>
+                  <button onClick={() => setWidth(scrollWidth)}>Change</button>
+                  <List {...props} scrollWidth={width} ref={inner}>
+                    {() => <div>Nested item</div>}
+                  </List>
+                </div>
+              )}
+            </List>
+          );
+        };
+        const { getByText } = render(<Demo />);
+        act(() => {
+          outer.current.scrollTo({ left: 400 });
+          inner.current.scrollTo({ left });
+        });
+        const { x } = outer.current.getScrollInfo();
+
+        act(() => {
+          fireEvent.click(getByText('Change'));
+          fireEvent.wheel(getByText('Nested item'), { deltaX });
+        });
+        expect(outer.current.getScrollInfo().x).toBe(x + parentDelta);
+      },
+    );
+
     it('scrolls the parent sideways over a nested list without scrollWidth', () => {
       const outer = React.createRef<ListRef>();
       const inner = React.createRef<ListRef>();

@@ -412,6 +412,7 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
 
     return tmpOffsetLeft;
   };
+  const keepInLatestRange = useEvent(keepInHorizontalRange);
 
   const onWheelDelta: Parameters<typeof useFrameWheel>[6] = useEvent((offsetXY, fromHorizontal) => {
     let moved = false;
@@ -423,8 +424,9 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
       flushSync(() => {
         setOffsetLeft(keepInHorizontalRange(left + delta));
       });
-      // Check after rendering, since a new `scrollWidth` can also move the list
-      moved = (latestLeftRef.current - left) * delta > 0;
+      // Check with the range after rendering, since `scrollWidth` can change in the same update
+      const start = keepInLatestRange(left);
+      moved = keepInLatestRange(start + delta) !== start;
 
       triggerScroll();
     } else {
