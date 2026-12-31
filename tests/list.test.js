@@ -251,6 +251,26 @@ describe('List.Basic', () => {
       mockElement.mockRestore();
     });
 
+    it('updates only unmeasured heights when itemHeight changes', async () => {
+      const props = { data: genData(100), height: 100 };
+      const { container, rerender } = genList({ ...props, itemHeight: 20 });
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      const measured = getInner(container).children.length;
+      expect(measured).toBeGreaterThan(0);
+      expect(measured).toBeLessThan(props.data.length);
+      expect(getFiller(container)).toHaveStyle({ height: '2000px' });
+
+      rerender(genNode({ ...props, itemHeight: 40 }));
+      const expected = measured * 20 + (props.data.length - measured) * 40;
+      expect(getFiller(container)).toHaveStyle({ height: `${expected}px` });
+
+      rerender(genNode({ ...props, itemHeight: 20 }));
+      expect(getFiller(container)).toHaveStyle({ height: '2000px' });
+    });
+
     it('uses measured heights once they differ from the estimate', async () => {
       const { container } = genList({ itemHeight: 10, height: 40, data: genData(100) });
       await act(async () => {
