@@ -302,6 +302,39 @@ describe('List.scrollWidth', () => {
     );
   });
 
+  it.each([undefined, 0])(
+    'reset the horizontal offset when scrollWidth becomes %s',
+    async (width) => {
+      const listRef = React.createRef<ListRef>();
+      const onVirtualScroll = jest.fn();
+      const props = {
+        itemHeight: ITEM_HEIGHT,
+        height: 100,
+        data: genData(100),
+        ref: listRef,
+        onVirtualScroll,
+      };
+      const { container, rerender } = await genList({ ...props, scrollWidth: 1000 });
+
+      fireEvent.wheel(container.querySelector('.rc-virtual-list-holder')!, { deltaX: 123 });
+      expect(listRef.current.getScrollInfo().x).toBe(123);
+      onVirtualScroll.mockClear();
+
+      rerender(
+        <List component="ul" itemKey="id" {...props} scrollWidth={width}>
+          {({ id }) => <li>{id}</li>}
+        </List>,
+      );
+
+      expect(container.querySelector('.rc-virtual-list-holder-inner')).toHaveStyle({
+        marginLeft: '0px',
+      });
+      expect(listRef.current.getScrollInfo().x).toBe(0);
+      expect(onVirtualScroll).toHaveBeenCalledTimes(1);
+      expect(onVirtualScroll).toHaveBeenCalledWith({ x: 0, y: 0 });
+    },
+  );
+
   it('resize should back of scrollLeft', async () => {
     const { container } = await genList({
       itemHeight: ITEM_HEIGHT,

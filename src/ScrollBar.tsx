@@ -1,5 +1,5 @@
 import { clsx } from 'clsx';
-import { raf, useEvent } from '@rc-component/util';
+import { raf, useEvent, useLayoutEffect } from '@rc-component/util';
 import * as React from 'react';
 import { getPageXY } from './hooks/useScrollDrag';
 
@@ -72,17 +72,25 @@ const ScrollBar = React.forwardRef<ScrollBarRef, ScrollBarProps>((props, ref) =>
   const thumbRef = React.useRef<HTMLDivElement>(null);
 
   // ======================= Visible ========================
-  const [visible, setVisible] = React.useState(showScrollBar);
+  const isOptional = typeof showScrollBar !== 'boolean';
+  const [optionalVisible, setVisible] = React.useState(true);
+  const visible = isOptional ? optionalVisible : showScrollBar;
+  const visibleRef = React.useRef(optionalVisible);
   const visibleTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  const delayHidden = useEvent(() => {
-    if (showScrollBar === true || showScrollBar === false) return;
+  const delayHidden = React.useCallback(() => {
+    if (!isOptional) return;
     clearTimeout(visibleTimeoutRef.current);
-    setVisible(true);
+    // Setting `true` again on every scroll would still make React schedule an update.
+    if (!visibleRef.current) {
+      visibleRef.current = true;
+      setVisible(true);
+    }
     visibleTimeoutRef.current = setTimeout(() => {
+      visibleRef.current = false;
       setVisible(false);
     }, 3000);
-  });
+  }, [isOptional]);
 
   // ======================== Range =========================
   const enableScrollRange = scrollRange - containerSize || 0;
@@ -159,7 +167,9 @@ const ScrollBar = React.forwardRef<ScrollBarRef, ScrollBarProps>((props, ref) =>
 
     onStartMove();
     e.stopPropagation();
-    e.preventDefault();
+    if (e.cancelable) {
+      e.preventDefault();
+    }
   });
 
   // ======================== Effect ========================
@@ -169,7 +179,9 @@ const ScrollBar = React.forwardRef<ScrollBarRef, ScrollBarProps>((props, ref) =>
   // ref: https://github.com/facebook/react/issues/9809
   React.useEffect(() => {
     const onScrollbarTouchStart = (e: TouchEvent) => {
-      e.preventDefault();
+      if (e.cancelable) {
+        e.preventDefault();
+      }
     };
 
     const scrollbarEle = scrollbarRef.current;
@@ -251,18 +263,12 @@ const ScrollBar = React.forwardRef<ScrollBarRef, ScrollBarProps>((props, ref) =>
     }
   }, [dragging]);
 
-  React.useEffect(() => {
-    if (showScrollBar === true || showScrollBar === false) {
-      clearTimeout(visibleTimeoutRef.current);
-      setVisible(showScrollBar);
-    } else {
-      delayHidden();
-    }
-
+  useLayoutEffect(() => {
+    delayHidden();
     return () => {
       clearTimeout(visibleTimeoutRef.current);
     };
-  }, [scrollOffset, showScrollBar, delayHidden]);
+  }, [scrollOffset, delayHidden]);
 
   // ====================== Imperative ======================
   React.useImperativeHandle(ref, () => ({
@@ -275,6 +281,9 @@ const ScrollBar = React.forwardRef<ScrollBarRef, ScrollBarProps>((props, ref) =>
   const containerStyle: React.CSSProperties = {
     position: 'absolute',
     visibility: visible ? null : 'hidden',
+    // Touches on the scrollbar must never pan the page. Unlike `preventDefault` on touchstart,
+    // this also holds when the touchstart is not cancelable (e.g. during a momentum scroll).
+    touchAction: 'none',
   };
 
   const thumbStyle: React.CSSProperties = {

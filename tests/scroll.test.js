@@ -208,6 +208,33 @@ describe('List.Scroll', () => {
       expect(container.querySelector('ul').scrollTop).toEqual(520);
     });
 
+    it.each([{ index: 30 }, { key: '30' }])(
+      'discards a scroll request when the holder ref detaches (%o)',
+      (target) => {
+        const ref = React.createRef();
+        const forward = jest.fn(() => true);
+        const Holder = React.forwardRef((props, holderRef) => (
+          <ul {...props} ref={forward() ? holderRef : null} />
+        ));
+        const props = { component: Holder, itemHeight: 20, height: 100, data: genData(100), ref };
+        const { container, rerender } = genList(props);
+
+        // Detach for one render so an unbounded retry cannot hang the test.
+        forward.mockReturnValueOnce(false);
+        act(() => {
+          ref.current.scrollTo({ ...target, align: 'top' });
+        });
+
+        rerender(genNode(props));
+        expect(getHolder(container).scrollTop).toBe(0);
+
+        act(() => {
+          ref.current.scrollTo({ index: 10, align: 'top' });
+        });
+        expect(getHolder(container).scrollTop).toBe(200);
+      },
+    );
+
     it('retries key scroll when data changes after layout', () => {
       const ref = React.createRef();
 
@@ -267,6 +294,7 @@ describe('List.Scroll', () => {
           return 0;
         },
       });
+      expect(belowAligns[0]).toBe('auto');
       expect(belowAligns).toContain('bottom');
       expect(container.querySelector('ul').scrollTop).toEqual(520);
 
@@ -280,8 +308,108 @@ describe('List.Scroll', () => {
           return 0;
         },
       });
+      expect(aboveAligns[0]).toBe('auto');
       expect(aboveAligns).toContain('top');
       expect(container.querySelector('ul').scrollTop).toEqual(600);
+    });
+
+    it('auto align scrolls when the target is inside the offset area', () => {
+      const { scrollTo, container } = presetList();
+      const ul = container.querySelector('ul');
+      const offset = ({ align }) => (align === 'top' ? 30 : 0);
+
+      // Row 30 starts at 600, 10px below the viewport top, so 20px of it is covered
+      scrollTo(590);
+      scrollTo({ index: 30, offset });
+      expect(ul.scrollTop).toEqual(570);
+
+      // Already clear of the covered area
+      scrollTo(560);
+      scrollTo({ index: 30, offset });
+      expect(ul.scrollTop).toEqual(560);
+    });
+
+    it('auto align keeps the bottom offset for a visible target', () => {
+      const { scrollTo, container } = presetList();
+      const ul = container.querySelector('ul');
+
+      // Row 30 ends at 620, right at the viewport bottom
+      scrollTo(520);
+      scrollTo({ index: 30, offset: 10 });
+      expect(ul.scrollTop).toEqual(530);
+    });
+
+    it('auto align is stable when the target does not fit with its offsets', () => {
+      const { scrollTo, container } = presetList();
+      const ul = container.querySelector('ul');
+
+      // 45 + 20 + 45 is more than the 100px viewport, so both edges can't be clear at once
+      [590, 0].forEach((from) => {
+        scrollTo(from);
+
+        for (let i = 0; i < 3; i += 1) {
+          scrollTo({ index: 30, offset: 45 });
+          expect(ul.scrollTop).toEqual(555);
+        }
+      });
+    });
+
+    describe('auto align with a row taller than the viewport', () => {
+      function presetTallRow() {
+        const listRef = React.createRef();
+        const { container } = genList({
+          itemHeight: 20,
+          height: 100,
+          data: genData(100),
+          ref: listRef,
+          children: ({ id }) => <li data-height={id === '30' ? 120 : 20}>{id}</li>,
+        });
+
+        return {
+          ul: container.querySelector('ul'),
+          scrollTo: (arg) => {
+            act(() => {
+              listRef.current.scrollTo(arg);
+              jest.runAllTimers();
+            });
+          },
+        };
+      }
+
+      it('keeps a measured row at the top', () => {
+        const { ul, scrollTo } = presetTallRow();
+
+        // Render row 30 first so that it is measured: it takes 600 to 720
+        scrollTo(550);
+        for (let i = 0; i < 3; i += 1) {
+          scrollTo({ index: 30 });
+          expect(ul.scrollTop).toEqual(600);
+        }
+      });
+
+      it('settles at the top when the row is measured during the scroll', () => {
+        const { ul, scrollTo } = presetTallRow();
+
+        // By its estimated 20px the row fits, so the first direction is bottom
+        for (let i = 0; i < 3; i += 1) {
+          scrollTo({ index: 30 });
+          expect(ul.scrollTop).toEqual(600);
+        }
+      });
+
+      it('uses the top offset when the row is measured during the scroll', () => {
+        const { ul, scrollTo } = presetTallRow();
+
+        scrollTo({ index: 30, offset: ({ align }) => (align === 'top' ? 30 : 10) });
+        expect(ul.scrollTop).toEqual(570);
+      });
+
+      it('still goes to the bottom when asked to', () => {
+        const { ul, scrollTo } = presetTallRow();
+
+        scrollTo({ index: 30, align: 'bottom' });
+        expect(ul.scrollTop).toEqual(620);
+      });
     });
 
     it('fallbacks invalid function offset to zero', () => {
@@ -336,6 +464,35 @@ describe('List.Scroll', () => {
     expect(preventDefault).toHaveBeenCalled();
   });
 
+  it('keeps a queued wheel scroll when a nested list handles the next event', async () => {
+    const { container } = genList({
+      itemHeight: 20,
+      height: 100,
+      data: genData(100),
+      children: ({ id }) => (
+        <li>{id === '0' ? genNode({ itemHeight: 20, height: 40, data: genData(20) }) : id}</li>
+      ),
+    });
+    const [outer, inner] = container.querySelectorAll('.rc-virtual-list-holder');
+
+    await act(async () => {
+      fireEvent.wheel(outer, { deltaY: 13 });
+      fireEvent.wheel(inner, { deltaY: 11 });
+      jest.runAllTimers();
+    });
+
+    expect(outer.scrollTop).toBe(13);
+    expect(inner.scrollTop).toBe(11);
+
+    await act(async () => {
+      fireEvent.wheel(outer, { deltaY: 7 });
+      jest.runAllTimers();
+    });
+
+    expect(outer.scrollTop).toBe(20);
+    expect(inner.scrollTop).toBe(11);
+  });
+
   describe('scrollbar', () => {
     it('moving', () => {
       const listRef = React.createRef();
@@ -376,21 +533,21 @@ describe('List.Scroll', () => {
       expect(container.querySelector('ul').scrollTop > 0).toBeTruthy();
     });
 
-    it('click track to scroll', () => {
+    it('scrolls on track clicks only when a page coordinate is available', () => {
       const { container } = genList({
         itemHeight: 20,
         height: 100,
         data: genData(100),
       });
+      const scrollbar = container.querySelector('.rc-virtual-list-scrollbar-vertical');
 
-      act(() => {
-        const scrollbar = container.querySelector('.rc-virtual-list-scrollbar-vertical');
-        const mouseDownEvent = createEvent.mouseDown(scrollbar);
-        Object.defineProperty(mouseDownEvent, 'pageY', { value: 50 });
-        fireEvent(scrollbar, mouseDownEvent);
-      });
+      fireEvent.mouseDown(scrollbar, { clientY: 50 });
+      expect(getHolder(container).scrollTop).toBe(950);
 
-      expect(container.querySelector('ul').scrollTop).toEqual(950);
+      const event = createEvent.mouseDown(scrollbar);
+      Object.defineProperty(event, 'pageY', { value: undefined });
+      fireEvent(scrollbar, event);
+      expect(getHolder(container).scrollTop).toBe(950);
     });
 
     it('should show scrollbar when element has showScrollBar prop set to true', () => {
@@ -410,7 +567,28 @@ describe('List.Scroll', () => {
       expect(scrollbarElement).not.toBeNull();
     });
 
-    it('syncs scrollbar visibility when showScrollBar changes', () => {
+    it('should hide three seconds after the last scroll and show again on the next one', () => {
+      const { container } = genList({ itemHeight: 20, height: 100, data: genData(100) });
+      const scrollbar = container.querySelector('.rc-virtual-list-scrollbar');
+      const scrollTo = (scrollTop) =>
+        fireEvent.scroll(getHolder(container), { target: { scrollTop } });
+      const wait = (ms) => act(() => jest.advanceTimersByTime(ms));
+
+      scrollTo(100);
+      wait(2000);
+      scrollTo(200);
+      wait(2999);
+      expect(scrollbar).toBeVisible();
+      wait(1);
+      expect(scrollbar).not.toBeVisible();
+
+      scrollTo(300);
+      expect(scrollbar).toBeVisible();
+      wait(3000);
+      expect(scrollbar).not.toBeVisible();
+    });
+
+    it('syncs scrollbar visibility when showScrollBar changes', async () => {
       const props = {
         itemHeight: 20,
         height: 100,
@@ -431,10 +609,81 @@ describe('List.Scroll', () => {
       rerender(genNode({ ...props, showScrollBar: 'optional' }));
       expect(getScrollbar()).toHaveClass('rc-virtual-list-scrollbar-visible');
 
-      act(() => {
+      await act(async () => {
         jest.advanceTimersByTime(3000);
       });
       expect(getScrollbar()).not.toHaveClass('rc-virtual-list-scrollbar-visible');
+    });
+
+    it.each([false, true])(
+      'restarts optional visibility after showScrollBar is set to %s',
+      async (showScrollBar) => {
+        const props = {
+          itemHeight: 20,
+          height: 100,
+          data: genData(100),
+          showScrollBar: 'optional',
+        };
+        const { container, rerender } = genList(props);
+        const scrollbar = container.querySelector('.rc-virtual-list-scrollbar-vertical');
+        const isVisible = () => scrollbar.classList.contains('rc-virtual-list-scrollbar-visible');
+        const wait = (ms) => act(async () => jest.advanceTimersByTime(ms));
+
+        await wait(1000);
+        expect(scrollbar).toBeVisible();
+        rerender(genNode({ ...props, showScrollBar }));
+        expect(isVisible()).toBe(showScrollBar);
+
+        await wait(3000);
+        expect(isVisible()).toBe(showScrollBar);
+        fireEvent.scroll(getHolder(container), { target: { scrollTop: 100 } });
+        expect(isVisible()).toBe(showScrollBar);
+
+        rerender(genNode(props));
+        expect(scrollbar).toBeVisible();
+        await wait(2999);
+        expect(scrollbar).toBeVisible();
+        await wait(1);
+        expect(scrollbar).not.toBeVisible();
+      },
+    );
+
+    it('shows a hidden optional scrollbar when showScrollBar becomes true', async () => {
+      const props = { itemHeight: 20, height: 100, data: genData(100), showScrollBar: 'optional' };
+      const { container, rerender } = genList(props);
+      const scrollbar = container.querySelector('.rc-virtual-list-scrollbar-vertical');
+
+      await act(async () => {
+        jest.advanceTimersByTime(3000);
+      });
+      expect(scrollbar).not.toBeVisible();
+
+      rerender(genNode({ ...props, showScrollBar: true }));
+      expect(scrollbar).toBeVisible();
+
+      rerender(genNode(props));
+      expect(scrollbar).toBeVisible();
+      await act(async () => {
+        jest.advanceTimersByTime(3000);
+      });
+      expect(scrollbar).not.toBeVisible();
+    });
+
+    it('clears the optional scrollbar hide timer on unmount', () => {
+      const schedule = jest.spyOn(window, 'setTimeout');
+      const cancel = jest.spyOn(window, 'clearTimeout');
+      try {
+        const { unmount } = genList({ itemHeight: 20, height: 100, data: genData(100) });
+        const index = schedule.mock.calls.findIndex(([, delay]) => delay === 3000);
+        expect(index).toBeGreaterThanOrEqual(0);
+
+        cancel.mockClear();
+        unmount();
+        expect(cancel).toHaveBeenCalledWith(schedule.mock.results[index].value);
+      } finally {
+        schedule.mockRestore();
+        cancel.mockRestore();
+      }
     });
 
     describe('not show scrollbar when disabled virtual', () => {
@@ -764,9 +1013,10 @@ describe('List.Scroll', () => {
         button,
       });
 
-      let moveEvent = createEvent.mouseMove(container.querySelector('li'));
-      moveEvent.pageY = mouseY;
-      fireEvent(container.querySelector('li'), moveEvent);
+      fireEvent.mouseMove(container.querySelector('li'), {
+        clientY: mouseY,
+        buttons: button === 0 ? 1 : 2,
+      });
 
       act(() => {
         jest.advanceTimersByTime(100);
@@ -845,6 +1095,79 @@ describe('List.Scroll', () => {
       // Simulate drag action
       dragDown(container, 100);
       // Assert that scroll did not change after drag
+      expect(getScrollTop(container)).toEqual(0);
+    });
+
+    it('can not move when dragging a child of a draggable item', () => {
+      const onScroll = jest.fn();
+      const { container } = render(
+        <List
+          component="ul"
+          itemKey="id"
+          itemHeight={20}
+          height={100}
+          data={genData(100)}
+          onScroll={onScroll}
+        >
+          {({ id }) => (
+            <li draggable>
+              <span className="drag-child">{id}</span>
+            </li>
+          )}
+        </List>,
+      );
+
+      // Initial scroll should be 0
+      expect(getScrollTop(container)).toEqual(0);
+
+      // Mousedown / mousemove happen on the inner child, while `draggable`
+      // is set on the <li> ancestor. The child's own `draggable` is false,
+      // so the fix must walk up to the ancestor to skip the drag scroll.
+      const child = container.querySelector('.drag-child');
+      fireEvent.mouseDown(child, { button: 0 });
+      fireEvent.mouseMove(child, { clientY: 100, buttons: 1 });
+      act(() => {
+        jest.advanceTimersByTime(100);
+      });
+      fireEvent.mouseUp(child);
+
+      // Should not scroll because an ancestor is draggable
+      expect(getScrollTop(container)).toEqual(0);
+    });
+
+    it('can not move when dragging a child of an implicitly draggable item', () => {
+      const onScroll = jest.fn();
+      const { container } = render(
+        <List
+          component="ul"
+          itemKey="id"
+          itemHeight={20}
+          height={100}
+          data={genData(100)}
+          onScroll={onScroll}
+        >
+          {({ id }) => (
+            <li>
+              <a href="#">
+                <span className="drag-child">{id}</span>
+              </a>
+            </li>
+          )}
+        </List>,
+      );
+
+      expect(getScrollTop(container)).toEqual(0);
+
+      // `a[href]` is draggable by default and carries no `draggable` attribute,
+      // so matching on the attribute would miss it.
+      const child = container.querySelector('.drag-child');
+      fireEvent.mouseDown(child, { button: 0 });
+      fireEvent.mouseMove(child, { clientY: 100, buttons: 1 });
+      act(() => {
+        jest.advanceTimersByTime(100);
+      });
+      fireEvent.mouseUp(child);
+
       expect(getScrollTop(container)).toEqual(0);
     });
   });

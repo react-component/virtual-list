@@ -1,7 +1,7 @@
 import { raf } from '@rc-component/util';
 import * as React from 'react';
 
-function smoothScrollOffset(offset: number) {
+export function smoothScrollOffset(offset: number) {
   return Math.floor(offset ** 0.5);
 }
 
@@ -11,6 +11,22 @@ export function getPageXY(
 ) {
   const obj = 'touches' in e ? e.touches[0] : e;
   return obj[horizontal ? 'pageX' : 'pageY'] - window[horizontal ? 'scrollX' : 'scrollY'];
+}
+
+/**
+ * Check the element itself or any of its ancestors is draggable.
+ * Use the IDL attribute instead of `[draggable]` selector so that
+ * implicitly draggable elements (`a[href]`, `img`) are also covered.
+ */
+function isDraggable(ele: HTMLElement | null): boolean {
+  let current = ele;
+  while (current) {
+    if (current.draggable) {
+      return true;
+    }
+    current = current.parentElement;
+  }
+  return false;
 }
 
 export default function useScrollDrag(
@@ -45,7 +61,9 @@ export default function useScrollDrag(
 
       const onMouseDown = (e: MouseEvent) => {
         // Skip if element set draggable
-        if ((e.target as HTMLElement).draggable || e.button !== 0) {
+        // Note the mousedown target is the deepest node in the event path (e.g. the
+        // title span inside a Tree node), while `draggable` is set on the ancestor.
+        if (isDraggable(e.target as HTMLElement) || e.button !== 0) {
           return;
         }
         // Skip if nest List has handled this event
@@ -59,6 +77,12 @@ export default function useScrollDrag(
       };
 
       const onMouseMove = (e: MouseEvent) => {
+        // The mouse may have been released outside the document.
+        if (mouseDownLock && (e.buttons & 1) === 0) {
+          clearDragState();
+          return;
+        }
+
         if (mouseDownLock) {
           const mouseY = getPageXY(e, false);
           const { top, bottom } = ele.getBoundingClientRect();
@@ -77,6 +101,8 @@ export default function useScrollDrag(
         }
       };
 
+      const ownerWindow = ele.ownerDocument.defaultView;
+      ownerWindow?.addEventListener('blur', clearDragState);
       ele.addEventListener('mousedown', onMouseDown);
       ele.ownerDocument.addEventListener('mouseup', clearDragState);
       ele.ownerDocument.addEventListener('mousemove', onMouseMove);
@@ -84,6 +110,7 @@ export default function useScrollDrag(
       ele.ownerDocument.addEventListener('dragend', clearDragState);
 
       return () => {
+        ownerWindow?.removeEventListener('blur', clearDragState);
         ele.removeEventListener('mousedown', onMouseDown);
         ele.ownerDocument.removeEventListener('mouseup', clearDragState);
         ele.ownerDocument.removeEventListener('mousemove', onMouseMove);

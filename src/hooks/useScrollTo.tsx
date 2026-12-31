@@ -22,8 +22,11 @@ export interface ScrollOffsetInfo {
    * Resolved align direction. For `auto` this reads `'auto'` on the first
    * measure pass (before the direction is decided) and settles to
    * `'top'`/`'bottom'` on the pass that actually positions the item.
+   * To choose the direction, `auto` also calls the offset function with both
+   * `'top'` and `'bottom'`, so it can't rely on receiving only the final one.
    *
    * 已解析的对齐方向。auto 在首帧测量时仍是 'auto'，定向后变 'top'/'bottom'。
+   * auto 在确定方向前，还会分别以 'top' 和 'bottom' 调用 offset 函数。
    */
   align: ScrollAlign;
 }
@@ -74,9 +77,8 @@ export default function useScrollTo<T>(
   // ========================== Sync Scroll ==========================
   useLayoutEffect(() => {
     if (syncState && syncState.times < MAX_TIMES) {
-      // Never reach
       if (!containerRef.current) {
-        setSyncState((ori) => ({ ...ori }));
+        setSyncState(null);
         return;
       }
 
@@ -130,21 +132,41 @@ export default function useScrollTo<T>(
           }
         }
 
+        const getAutoInfo = () => {
+          const topOffset = getOffset(rawOffset, { getSize, align: 'top' });
+          const bottomOffset = getOffset(rawOffset, { getSize, align: 'bottom' });
+          // Both edges can't be clear at once: always use top, or repeated calls would alternate
+          const overflow = itemBottom - itemTop + topOffset + bottomOffset > height;
+
+          return { topOffset, bottomOffset, overflow };
+        };
+
         // Scroll to
         switch (mergedAlign) {
           case 'top':
             targetTop = itemTop - offset;
             break;
-          case 'bottom':
+          case 'bottom': {
             targetTop = itemBottom - height + offset;
+
+            // `auto` may have picked bottom by the estimated height, before the row was measured
+            if (originAlign !== 'bottom') {
+              const { topOffset, overflow } = getAutoInfo();
+              if (overflow) {
+                newTargetAlign = 'top';
+                targetTop = itemTop - topOffset;
+              }
+            }
             break;
+          }
 
           default: {
             const { scrollTop } = containerRef.current;
             const scrollBottom = scrollTop + height;
-            if (itemTop < scrollTop) {
+            const { topOffset, bottomOffset, overflow } = getAutoInfo();
+            if (overflow || itemTop - topOffset < scrollTop) {
               newTargetAlign = 'top';
-            } else if (itemBottom > scrollBottom) {
+            } else if (itemBottom + bottomOffset > scrollBottom) {
               newTargetAlign = 'bottom';
             }
           }
@@ -194,7 +216,7 @@ export default function useScrollTo<T>(
     } else if (arg && typeof arg === 'object') {
       let index: number;
       let key: React.Key;
-      const { align } = arg;
+      const { align = 'auto' } = arg;
 
       if ('index' in arg) {
         ({ index } = arg);
