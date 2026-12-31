@@ -246,12 +246,14 @@ const ScrollBar = React.forwardRef<ScrollBarRef, ScrollBarProps>((props, ref) =>
       window.addEventListener('touchmove', onMouseMove, { passive: true });
       window.addEventListener('mouseup', onMouseUp, { passive: true });
       window.addEventListener('touchend', onMouseUp, { passive: true });
+      window.addEventListener('touchcancel', onMouseUp, { passive: true });
 
       return () => {
         window.removeEventListener('mousemove', onMouseMove);
         window.removeEventListener('touchmove', onMouseMove);
         window.removeEventListener('mouseup', onMouseUp);
         window.removeEventListener('touchend', onMouseUp);
+        window.removeEventListener('touchcancel', onMouseUp);
 
         raf.cancel(moveRafId);
       };

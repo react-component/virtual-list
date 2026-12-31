@@ -263,6 +263,25 @@ describe('List.Touch', () => {
     expect(preventDefault).toHaveBeenCalled();
   });
 
+  it('releases the scrollbar thumb when a touch is cancelled', () => {
+    const { container } = genList({ itemHeight: 20, height: 100, data: genData(100) });
+    const thumb = container.querySelector('.rc-virtual-list-scrollbar-thumb');
+    const holder = container.querySelector('.rc-virtual-list-holder');
+
+    fireEvent.touchStart(thumb, { touches: [{ pageY: 0 }] });
+    expect(holder.style.pointerEvents).toBe('none');
+
+    fireEvent.touchCancel(thumb);
+    expect(holder.style.pointerEvents).toBe('');
+    expect(thumb).not.toHaveClass('rc-virtual-list-scrollbar-thumb-moving');
+
+    fireEvent.mouseMove(window, { clientY: 50 });
+    act(() => {
+      jest.runAllTimers();
+    });
+    expect(holder.scrollTop).toBe(0);
+  });
+
   describe('scrollbar touch during a momentum scroll', () => {
     // While a fling is running the browser dispatches touchstart with cancelable=false
     function dispatchUncancelableTouchStart(element) {
