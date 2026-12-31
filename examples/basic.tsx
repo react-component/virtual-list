@@ -85,7 +85,7 @@ const Demo = () => {
             listRef.current?.scrollTo(500);
           }}
         >
-          Scroll To 100px
+          Scroll To 500px
         </button>
         <button
           type="button"
