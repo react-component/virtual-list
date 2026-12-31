@@ -404,6 +404,39 @@ describe('List.Touch', () => {
       });
     });
 
+    it('keeps easing after release until another finger touches the list', () => {
+      const { container, callback } = setupProbe();
+      const item = container.querySelector('.item');
+      dispatchTouch(item, 'touchstart', 200);
+      dispatchTouch(item, 'touchmove', 100);
+      dispatchTouch(item, 'touchend', 100);
+      act(() => {
+        jest.advanceTimersByTime(32);
+      });
+      expect(callback.mock.calls.length).toBeGreaterThan(1);
+
+      dispatchTouch(item, 'touchstart', 100);
+      callback.mockClear();
+      act(() => {
+        jest.advanceTimersByTime(160);
+      });
+      expect(callback).not.toHaveBeenCalled();
+      dispatchTouch(item, 'touchmove', 90);
+      expect(callback).toHaveBeenCalledWith(false, 10, false, expect.anything());
+    });
+
+    it('stops easing when the browser cancels the gesture', () => {
+      const { container, callback } = setupProbe();
+      const item = container.querySelector('.item');
+      dispatchTouch(item, 'touchstart', 200);
+      dispatchTouch(item, 'touchmove', 100);
+      dispatchTouch(item, 'touchcancel', 100);
+      act(() => {
+        jest.advanceTimersByTime(160);
+      });
+      expect(callback).toHaveBeenCalledTimes(1);
+    });
+
     it('stops as soon as the list reports it cannot scroll further', () => {
       // First call (the touchmove itself) reports handled, then the list is at
       // its limit, so the interval must give up right away.

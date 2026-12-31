@@ -69,11 +69,16 @@ export default function useMobileTouchMove(
     }
   };
 
-  const onTouchEnd = () => {
+  const onTouchEnd = (e: TouchEvent) => {
+    if (e.type === 'touchcancel') {
+      clearInterval(intervalRef.current);
+    }
     cleanUpEvents();
   };
 
   const onTouchStart = (e: TouchEvent) => {
+    // A stationary touch should interrupt the previous gesture's momentum.
+    clearInterval(intervalRef.current);
     cleanUpEvents();
 
     if (e.touches.length === 1 && !touchedRef.current) {
