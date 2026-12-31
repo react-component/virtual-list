@@ -173,6 +173,8 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
 
   // ================================ Scroll ================================
   function syncScrollTop(newTop: number | ((prev: number) => number)) {
+    if (!componentRef.current) return;
+
     setOffsetTop((origin) => {
       let value: number;
       if (typeof newTop === 'function') {
@@ -183,10 +185,19 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
 
       const alignedTop = keepInRange(value);
 
-      componentRef.current.scrollTop = alignedTop;
+      if (componentRef.current) {
+        componentRef.current.scrollTop = alignedTop;
+      }
       return alignedTop;
     });
   }
+
+  useLayoutEffect(() => {
+    const holder = componentRef.current;
+    if (holder && holder.scrollTop !== offsetTop) {
+      holder.scrollTop = offsetTop;
+    }
+  }, [offsetTop]);
 
   // ================================ Legacy ================================
   // Put ref here since the range is generate by follow
