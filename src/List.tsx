@@ -318,7 +318,7 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
       end: endIndex,
       offset: startOffset,
     };
-  }, [inVirtual, useVirtual, offsetTop, mergedData, heightUpdatedMark, viewportHeight]);
+  }, [inVirtual, useVirtual, offsetTop, mergedData, heightUpdatedMark, viewportHeight, itemHeight]);
 
   rangeRef.current.start = start;
   rangeRef.current.end = end;
