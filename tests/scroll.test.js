@@ -208,6 +208,33 @@ describe('List.Scroll', () => {
       expect(container.querySelector('ul').scrollTop).toEqual(520);
     });
 
+    it.each([{ index: 30 }, { key: '30' }])(
+      'discards a scroll request when the holder ref detaches (%o)',
+      (target) => {
+        const ref = React.createRef();
+        const forward = jest.fn(() => true);
+        const Holder = React.forwardRef((props, holderRef) => (
+          <ul {...props} ref={forward() ? holderRef : null} />
+        ));
+        const props = { component: Holder, itemHeight: 20, height: 100, data: genData(100), ref };
+        const { container, rerender } = genList(props);
+
+        // Detach for one render so an unbounded retry cannot hang the test.
+        forward.mockReturnValueOnce(false);
+        act(() => {
+          ref.current.scrollTo({ ...target, align: 'top' });
+        });
+
+        rerender(genNode(props));
+        expect(getHolder(container).scrollTop).toBe(0);
+
+        act(() => {
+          ref.current.scrollTo({ index: 10, align: 'top' });
+        });
+        expect(getHolder(container).scrollTop).toBe(200);
+      },
+    );
+
     it.each([
       [{ key: '30' }, 69],
       [{ index: 30 }, 30],
@@ -340,6 +367,105 @@ describe('List.Scroll', () => {
       expect(aboveAligns[0]).toBe('auto');
       expect(aboveAligns).toContain('top');
       expect(container.querySelector('ul').scrollTop).toEqual(600);
+    });
+
+    it('auto align scrolls when the target is inside the offset area', () => {
+      const { scrollTo, container } = presetList();
+      const ul = container.querySelector('ul');
+      const offset = ({ align }) => (align === 'top' ? 30 : 0);
+
+      // Row 30 starts at 600, 10px below the viewport top, so 20px of it is covered
+      scrollTo(590);
+      scrollTo({ index: 30, offset });
+      expect(ul.scrollTop).toEqual(570);
+
+      // Already clear of the covered area
+      scrollTo(560);
+      scrollTo({ index: 30, offset });
+      expect(ul.scrollTop).toEqual(560);
+    });
+
+    it('auto align keeps the bottom offset for a visible target', () => {
+      const { scrollTo, container } = presetList();
+      const ul = container.querySelector('ul');
+
+      // Row 30 ends at 620, right at the viewport bottom
+      scrollTo(520);
+      scrollTo({ index: 30, offset: 10 });
+      expect(ul.scrollTop).toEqual(530);
+    });
+
+    it('auto align is stable when the target does not fit with its offsets', () => {
+      const { scrollTo, container } = presetList();
+      const ul = container.querySelector('ul');
+
+      // 45 + 20 + 45 is more than the 100px viewport, so both edges can't be clear at once
+      [590, 0].forEach((from) => {
+        scrollTo(from);
+
+        for (let i = 0; i < 3; i += 1) {
+          scrollTo({ index: 30, offset: 45 });
+          expect(ul.scrollTop).toEqual(555);
+        }
+      });
+    });
+
+    describe('auto align with a row taller than the viewport', () => {
+      function presetTallRow() {
+        const listRef = React.createRef();
+        const { container } = genList({
+          itemHeight: 20,
+          height: 100,
+          data: genData(100),
+          ref: listRef,
+          children: ({ id }) => <li data-height={id === '30' ? 120 : 20}>{id}</li>,
+        });
+
+        return {
+          ul: container.querySelector('ul'),
+          scrollTo: (arg) => {
+            act(() => {
+              listRef.current.scrollTo(arg);
+              jest.runAllTimers();
+            });
+          },
+        };
+      }
+
+      it('keeps a measured row at the top', () => {
+        const { ul, scrollTo } = presetTallRow();
+
+        // Render row 30 first so that it is measured: it takes 600 to 720
+        scrollTo(550);
+        for (let i = 0; i < 3; i += 1) {
+          scrollTo({ index: 30 });
+          expect(ul.scrollTop).toEqual(600);
+        }
+      });
+
+      it('settles at the top when the row is measured during the scroll', () => {
+        const { ul, scrollTo } = presetTallRow();
+
+        // By its estimated 20px the row fits, so the first direction is bottom
+        for (let i = 0; i < 3; i += 1) {
+          scrollTo({ index: 30 });
+          expect(ul.scrollTop).toEqual(600);
+        }
+      });
+
+      it('uses the top offset when the row is measured during the scroll', () => {
+        const { ul, scrollTo } = presetTallRow();
+
+        scrollTo({ index: 30, offset: ({ align }) => (align === 'top' ? 30 : 10) });
+        expect(ul.scrollTop).toEqual(570);
+      });
+
+      it('still goes to the bottom when asked to', () => {
+        const { ul, scrollTo } = presetTallRow();
+
+        scrollTo({ index: 30, align: 'bottom' });
+        expect(ul.scrollTop).toEqual(620);
+      });
     });
 
     it('fallbacks invalid function offset to zero', () => {
@@ -496,6 +622,28 @@ describe('List.Scroll', () => {
       const scrollbarElement = container.querySelector('.rc-virtual-list-scrollbar-visible');
       expect(scrollbarElement).not.toBeNull();
     });
+
+    it('should hide three seconds after the last scroll and show again on the next one', () => {
+      const { container } = genList({ itemHeight: 20, height: 100, data: genData(100) });
+      const scrollbar = container.querySelector('.rc-virtual-list-scrollbar');
+      const scrollTo = (scrollTop) =>
+        fireEvent.scroll(getHolder(container), { target: { scrollTop } });
+      const wait = (ms) => act(() => jest.advanceTimersByTime(ms));
+
+      scrollTo(100);
+      wait(2000);
+      scrollTo(200);
+      wait(2999);
+      expect(scrollbar).toBeVisible();
+      wait(1);
+      expect(scrollbar).not.toBeVisible();
+
+      scrollTo(300);
+      expect(scrollbar).toBeVisible();
+      wait(3000);
+      expect(scrollbar).not.toBeVisible();
+    });
+
     describe('not show scrollbar when disabled virtual', () => {
       [
         { name: '!virtual', props: { virtual: false } },
