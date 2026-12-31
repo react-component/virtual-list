@@ -287,6 +287,48 @@ describe('List.Touch', () => {
     expect(holder.scrollTop).toBe(0);
   });
 
+  it.each([0, 1])(
+    'only releases a two-touch drag when its owner is cancelled (cancel %i)',
+    (index) => {
+      const { container } = genList({ itemHeight: 20, height: 100, data: genData(100) });
+      const thumb = container.querySelector('.rc-virtual-list-scrollbar-thumb');
+      const holder = container.querySelector('.rc-virtual-list-holder');
+      const first = { identifier: 0, pageY: 0 };
+      const second = { identifier: 1, pageY: 5 };
+
+      fireEvent.touchStart(thumb, { touches: [first], changedTouches: [first] });
+      fireEvent.touchStart(thumb, { touches: [first, second], changedTouches: [second] });
+      fireEvent.touchCancel(thumb, {
+        touches: [index === 0 ? second : first],
+        changedTouches: [index === 0 ? first : second],
+      });
+      expect(holder.style.pointerEvents).toBe(index === 0 ? '' : 'none');
+
+      if (index === 1) {
+        fireEvent.touchEnd(thumb, { changedTouches: [first] });
+        expect(holder.style.pointerEvents).toBe('');
+      }
+    },
+  );
+
+  it('tracks the thumb touch even when it is not first in the touch list', () => {
+    const { container } = genList({ itemHeight: 20, height: 100, data: genData(100) });
+    const thumb = container.querySelector('.rc-virtual-list-scrollbar-thumb');
+    const holder = container.querySelector('.rc-virtual-list-holder');
+    thumb.parentElement.getBoundingClientRect = () => ({ height: 100 });
+
+    const other = { identifier: 1, pageY: 80 };
+    const start = { identifier: 2, pageY: 0 };
+    const moved = { ...start, pageY: 40 };
+    fireEvent.touchStart(thumb, { touches: [other, start], changedTouches: [start] });
+    fireEvent.touchMove(thumb, { touches: [other, moved], changedTouches: [moved] });
+    act(() => {
+      jest.runAllTimers();
+    });
+    // Moving halfway along the 80px track scrolls halfway through the 1900px range.
+    expect(holder.scrollTop).toBe(950);
+  });
+
   it('keeps a mouse drag active when an unrelated touch is cancelled', () => {
     const { container } = genList({ itemHeight: 20, height: 100, data: genData(100) });
     const thumb = container.querySelector('.rc-virtual-list-scrollbar-thumb');
