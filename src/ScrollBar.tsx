@@ -285,6 +285,11 @@ const ScrollBar = React.forwardRef<ScrollBarRef, ScrollBarProps>((props, ref) =>
         window.removeEventListener('touchend', onDragEnd);
         window.removeEventListener('touchcancel', onDragEnd);
 
+        // The scrollbar can disappear before the drag ends.
+        if (dragSource.current !== null) {
+          onStopMove();
+        }
+
         raf.cancel(moveRafId);
       };
     }

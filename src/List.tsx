@@ -158,14 +158,8 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
 
   const [offsetTop, setOffsetTop] = useState(0);
   const [offsetLeft, setOffsetLeft] = useState(0);
-  const [scrollMoving, setScrollMoving] = useState(false);
-
-  const onScrollbarStartMove = () => {
-    setScrollMoving(true);
-  };
-  const onScrollbarStopMove = () => {
-    setScrollMoving(false);
-  };
+  const [verticalMoving, setVerticalMoving] = useState(false);
+  const [horizontalMoving, setHorizontalMoving] = useState(false);
 
   const sharedConfig: SharedConfig<T> = {
     getKey,
@@ -598,7 +592,7 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
         componentStyle.overflowX = 'hidden';
       }
 
-      if (scrollMoving) {
+      if (verticalMoving || horizontalMoving) {
         componentStyle.pointerEvents = 'none';
       }
     }
@@ -653,8 +647,8 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
           scrollRange={scrollHeight}
           rtl={isRTL}
           onScroll={onScrollBar}
-          onStartMove={onScrollbarStartMove}
-          onStopMove={onScrollbarStopMove}
+          onStartMove={() => setVerticalMoving(true)}
+          onStopMove={() => setVerticalMoving(false)}
           spinSize={verticalScrollBarSpinSize}
           containerSize={size.height}
           style={styles?.verticalScrollBar}
@@ -671,8 +665,8 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
           scrollRange={scrollWidth}
           rtl={isRTL}
           onScroll={onScrollBar}
-          onStartMove={onScrollbarStartMove}
-          onStopMove={onScrollbarStopMove}
+          onStartMove={() => setHorizontalMoving(true)}
+          onStopMove={() => setHorizontalMoving(false)}
           spinSize={horizontalScrollBarSpinSize}
           containerSize={size.width}
           horizontal

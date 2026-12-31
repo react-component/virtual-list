@@ -287,6 +287,51 @@ describe('List.Touch', () => {
     expect(holder.scrollTop).toBe(0);
   });
 
+  it.each(['touchEnd', 'touchCancel'])('keeps the other axis dragging after %s', (release) => {
+    const { container } = genList({
+      itemHeight: 20,
+      height: 100,
+      scrollWidth: 1000,
+      data: genData(100),
+    });
+    const holder = container.querySelector('.rc-virtual-list-holder');
+    const getThumb = (axis) =>
+      container.querySelector(
+        `.rc-virtual-list-scrollbar-${axis} .rc-virtual-list-scrollbar-thumb`,
+      );
+    const vertical = getThumb('vertical');
+    const horizontal = getThumb('horizontal');
+    const first = { identifier: 0, pageY: 0 };
+    const second = { identifier: 1, pageX: 0 };
+
+    fireEvent.touchStart(vertical, { touches: [first], changedTouches: [first] });
+    fireEvent.touchStart(horizontal, { touches: [first, second], changedTouches: [second] });
+    fireEvent[release](vertical, { touches: [second], changedTouches: [first] });
+    expect(horizontal.classList.contains('rc-virtual-list-scrollbar-thumb-moving')).toBe(true);
+    expect(holder.style.pointerEvents).toBe('none');
+
+    fireEvent.touchEnd(horizontal, { changedTouches: [second] });
+    expect(holder.style.pointerEvents).toBe('');
+  });
+
+  it('releases the holder when the dragged scrollbar is removed', () => {
+    const props = { itemHeight: 20, height: 100, data: genData(100) };
+    const { container, rerender } = genList({ ...props, scrollWidth: 1000 });
+    const thumb = container.querySelector(
+      '.rc-virtual-list-scrollbar-horizontal .rc-virtual-list-scrollbar-thumb',
+    );
+    const holder = container.querySelector('.rc-virtual-list-holder');
+
+    fireEvent.mouseDown(thumb);
+    expect(holder.style.pointerEvents).toBe('none');
+    rerender(
+      <List component="ul" itemKey="id" {...props}>
+        {({ id }) => <li>{id}</li>}
+      </List>,
+    );
+    expect(holder.style.pointerEvents).toBe('');
+  });
+
   it.each([0, 1])(
     'only releases a two-touch drag when its owner is cancelled (cancel %i)',
     (index) => {
