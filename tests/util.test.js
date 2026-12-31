@@ -1,4 +1,5 @@
 import { getIndexByStartLoc, findListDiffIndex } from '../src/utils/algorithmUtil';
+import CacheMap from '../src/utils/CacheMap';
 
 describe('Util', () => {
   describe('Algorithm', () => {
@@ -127,6 +128,25 @@ describe('Util', () => {
           multiple: true,
         });
       });
+    });
+  });
+
+  describe('CacheMap', () => {
+    it('should distinguish numeric and string keys with the same string representation', () => {
+      const cache = new CacheMap();
+      cache.set(1, 20);
+      cache.set('1', 50);
+
+      expect(cache.get(1)).toBe(20);
+      expect(cache.get('1')).toBe(50);
+      expect(cache.getRecord().get(1)).toBeUndefined();
+      expect(cache.getRecord().get('1')).toBeUndefined();
+      expect(Object.values(cache.maps).reduce((total, curr) => total + curr, 0)).toBe(70);
+
+      cache.set(1, 30);
+      expect(cache.get(1)).toBe(30);
+      expect(cache.get('1')).toBe(50);
+      expect(cache.getRecord().get(1)).toBe(20);
     });
   });
 });
