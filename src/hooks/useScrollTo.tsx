@@ -77,9 +77,8 @@ export default function useScrollTo<T>(
   // ========================== Sync Scroll ==========================
   useLayoutEffect(() => {
     if (syncState && syncState.times < MAX_TIMES) {
-      // Never reach
       if (!containerRef.current) {
-        setSyncState((ori) => ({ ...ori }));
+        setSyncState(null);
         return;
       }
 

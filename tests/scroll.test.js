@@ -208,6 +208,33 @@ describe('List.Scroll', () => {
       expect(container.querySelector('ul').scrollTop).toEqual(520);
     });
 
+    it.each([{ index: 30 }, { key: '30' }])(
+      'discards a scroll request when the holder ref detaches (%o)',
+      (target) => {
+        const ref = React.createRef();
+        const forward = jest.fn(() => true);
+        const Holder = React.forwardRef((props, holderRef) => (
+          <ul {...props} ref={forward() ? holderRef : null} />
+        ));
+        const props = { component: Holder, itemHeight: 20, height: 100, data: genData(100), ref };
+        const { container, rerender } = genList(props);
+
+        // Detach for one render so an unbounded retry cannot hang the test.
+        forward.mockReturnValueOnce(false);
+        act(() => {
+          ref.current.scrollTo({ ...target, align: 'top' });
+        });
+
+        rerender(genNode(props));
+        expect(getHolder(container).scrollTop).toBe(0);
+
+        act(() => {
+          ref.current.scrollTo({ index: 10, align: 'top' });
+        });
+        expect(getHolder(container).scrollTop).toBe(200);
+      },
+    );
+
     it('retries key scroll when data changes after layout', () => {
       const ref = React.createRef();
 
@@ -539,6 +566,28 @@ describe('List.Scroll', () => {
       const scrollbarElement = container.querySelector('.rc-virtual-list-scrollbar-visible');
       expect(scrollbarElement).not.toBeNull();
     });
+
+    it('should hide three seconds after the last scroll and show again on the next one', () => {
+      const { container } = genList({ itemHeight: 20, height: 100, data: genData(100) });
+      const scrollbar = container.querySelector('.rc-virtual-list-scrollbar');
+      const scrollTo = (scrollTop) =>
+        fireEvent.scroll(getHolder(container), { target: { scrollTop } });
+      const wait = (ms) => act(() => jest.advanceTimersByTime(ms));
+
+      scrollTo(100);
+      wait(2000);
+      scrollTo(200);
+      wait(2999);
+      expect(scrollbar).toBeVisible();
+      wait(1);
+      expect(scrollbar).not.toBeVisible();
+
+      scrollTo(300);
+      expect(scrollbar).toBeVisible();
+      wait(3000);
+      expect(scrollbar).not.toBeVisible();
+    });
+
     describe('not show scrollbar when disabled virtual', () => {
       [
         { name: '!virtual', props: { virtual: false } },
