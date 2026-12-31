@@ -280,6 +280,29 @@ describe('List.scrollWidth', () => {
     expect(listRef.current.getScrollInfo()).toEqual({ x: 0, y: 0 });
   });
 
+  it('updates extraRender sizes when only itemKey changes', () => {
+    const data = [
+      { id: 'a', alternate: 'b' },
+      { id: 'b', alternate: 'a' },
+    ];
+    const list = (itemKey: string) => (
+      <List
+        data={data}
+        itemKey={itemKey}
+        height={100}
+        itemHeight={ITEM_HEIGHT}
+        extraRender={({ getSize }) => <span className="top">{getSize('a').top}</span>}
+      >
+        {({ id }) => <div>{id}</div>}
+      </List>
+    );
+
+    const { container, rerender } = render(list('id'));
+    expect(container.querySelector('.top')?.textContent).toBe('0');
+    rerender(list('alternate'));
+    expect(container.querySelector('.top')?.textContent).toBe(String(ITEM_HEIGHT));
+  });
+
   it('support extraRender', async () => {
     const { container } = await genList({
       itemHeight: ITEM_HEIGHT,
