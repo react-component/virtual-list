@@ -155,7 +155,11 @@ const ScrollBar = React.forwardRef<ScrollBarRef, ScrollBarProps>((props, ref) =>
   const stateRef = React.useRef({ top, dragging, pageY: pageXY, startTop });
   stateRef.current = { top, dragging, pageY: pageXY, startTop };
 
+  const dragTouchId = React.useRef<number | null>(null);
+
   const onThumbMouseDown = useEvent((e: React.MouseEvent | React.TouchEvent | TouchEvent) => {
+    dragTouchId.current =
+      'touches' in e ? (e.changedTouches?.[0] ?? e.touches[0]).identifier : null;
     setDragging(true);
     setPageXY(getPageXY(e, horizontal));
     setStartTop(stateRef.current.top);
@@ -242,18 +246,25 @@ const ScrollBar = React.forwardRef<ScrollBarRef, ScrollBarProps>((props, ref) =>
         onStopMove();
       };
 
+      const onTouchCancel = (e: TouchEvent) => {
+        const id = dragTouchId.current;
+        if (Array.from(e.changedTouches).some((touch) => touch.identifier === id)) {
+          onMouseUp();
+        }
+      };
+
       window.addEventListener('mousemove', onMouseMove, { passive: true });
       window.addEventListener('touchmove', onMouseMove, { passive: true });
       window.addEventListener('mouseup', onMouseUp, { passive: true });
       window.addEventListener('touchend', onMouseUp, { passive: true });
-      window.addEventListener('touchcancel', onMouseUp, { passive: true });
+      window.addEventListener('touchcancel', onTouchCancel, { passive: true });
 
       return () => {
         window.removeEventListener('mousemove', onMouseMove);
         window.removeEventListener('touchmove', onMouseMove);
         window.removeEventListener('mouseup', onMouseUp);
         window.removeEventListener('touchend', onMouseUp);
-        window.removeEventListener('touchcancel', onMouseUp);
+        window.removeEventListener('touchcancel', onTouchCancel);
 
         raf.cancel(moveRafId);
       };
