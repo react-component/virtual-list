@@ -157,7 +157,13 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
   // =============================== Item Key ===============================
 
   const [offsetTop, setOffsetTop] = useState(0);
-  const [offsetLeft, setOffsetLeft] = useState(0);
+  const [offsetLeft, setOffsetLeftState] = useState(0);
+  // Latest position, even if React has not rendered it yet
+  const latestLeftRef = useRef(0);
+  const setOffsetLeft = (left: number) => {
+    latestLeftRef.current = left;
+    setOffsetLeftState(left);
+  };
   const [scrollMoving, setScrollMoving] = useState(false);
 
   const onScrollbarStartMove = () => {
@@ -406,16 +412,31 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
 
     return tmpOffsetLeft;
   };
+  const keepInLatestRange = useEvent(keepInHorizontalRange);
 
   const onWheelDelta: Parameters<typeof useFrameWheel>[6] = useEvent((offsetXY, fromHorizontal) => {
-    if (fromHorizontal) {
-      flushSync(() => {
-        setOffsetLeft((left) => {
-          const nextOffsetLeft = left + (isRTL ? -offsetXY : offsetXY);
+    let moved = false;
 
-          return keepInHorizontalRange(nextOffsetLeft);
-        });
+    if (fromHorizontal) {
+      const left = latestLeftRef.current;
+      const delta = isRTL ? -offsetXY : offsetXY;
+      const target = keepInHorizontalRange(left + delta);
+
+      flushSync(() => {
+        setOffsetLeft(target);
       });
+
+      // `scrollWidth` can change in the same update, and an effect can call `scrollTo`. In both
+      // cases take the step again from where the list is now
+      const current = keepInLatestRange(latestLeftRef.current);
+      const start = current === keepInLatestRange(target) ? keepInLatestRange(left) : current;
+      const nextLeft = keepInLatestRange(start + delta);
+      if (nextLeft !== current) {
+        flushSync(() => {
+          setOffsetLeft(nextLeft);
+        });
+      }
+      moved = nextLeft !== start;
 
       triggerScroll();
     } else {
@@ -425,6 +446,8 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
         return newTop;
       });
     }
+
+    return moved;
   });
 
   // Since this added in global,should use ref to keep update

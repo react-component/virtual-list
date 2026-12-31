@@ -8,6 +8,9 @@ interface FireFoxDOMMouseScrollEvent {
   preventDefault: VoidFunction;
 }
 
+// Wheel events that already moved a list sideways
+const handledXEvents = new WeakSet<WheelEvent>();
+
 export default function useFrameWheel(
   inVirtual: boolean,
   isScrollAtTop: boolean,
@@ -16,9 +19,9 @@ export default function useFrameWheel(
   isScrollAtRight: boolean,
   horizontalScroll: boolean,
   /***
-   * Return `true` when you need to prevent default event
+   * Return `true` when a horizontal wheel moved the list
    */
-  onWheelDelta: (offset: number, horizontal: boolean) => void,
+  onWheelDelta: (offset: number, horizontal: boolean) => boolean,
 ): [(e: WheelEvent) => void, (e: FireFoxDOMMouseScrollEvent) => void] {
   const offsetRef = useRef(0);
   const nextFrameRef = useRef<number>(null);
@@ -68,7 +71,10 @@ export default function useFrameWheel(
   }
 
   function onWheelX(event: WheelEvent, deltaX: number) {
-    onWheelDelta(deltaX, true);
+    // Only one of the nested lists moves. The parent takes over at the edge of the inner one
+    if (!handledXEvents.has(event) && onWheelDelta(deltaX, true)) {
+      handledXEvents.add(event);
+    }
 
     if (!isFF) {
       event.preventDefault();
