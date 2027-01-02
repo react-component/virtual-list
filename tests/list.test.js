@@ -94,6 +94,40 @@ describe('List.Basic', () => {
       mockElement.mockRestore();
     });
 
+    it('does not scan distant rows when scrolling a uniform list', () => {
+      scrollTop = 0;
+      const itemKey = jest.fn((item) => item.id);
+      const { container } = genList({ itemHeight: 20, height: 100, itemKey, data: genData(10000) });
+
+      // Include the preceding row at an exact boundary and overscan past the end.
+      itemKey.mockClear();
+      scrollTop = 1000;
+      fireEvent.scroll(getHolder(container));
+      expect(getFiller(container).style.height).toBe('200000px');
+      expect(getOffsetY(container)).toBe(980);
+      expect(Array.from(container.querySelectorAll('li'), (li) => Number(li.textContent))).toEqual([
+        49, 50, 51, 52, 53, 54, 55, 56,
+      ]);
+      expect(itemKey.mock.calls.length).toBeLessThan(100);
+
+      scrollTop += 1;
+      fireEvent.scroll(getHolder(container));
+      expect(getOffsetY(container)).toBe(1000);
+    });
+
+    it('keeps the last fractional-height row when the viewport ends exactly at the bottom', () => {
+      scrollTop = 0;
+      const { container } = genList({ itemHeight: 19.5, height: 100, data: genData(100) });
+      scrollTop = 1850;
+      fireEvent.scroll(getHolder(container));
+
+      expect(getFiller(container).style.height).toBe('1950px');
+      expect(getOffsetY(container)).toBe(1833);
+      expect(Array.from(container.querySelectorAll('li'), (li) => Number(li.textContent))).toEqual([
+        94, 95, 96, 97, 98, 99,
+      ]);
+    });
+
     it('scroll it', () => {
       const onVisibleChange = jest.fn();
 
@@ -235,6 +269,17 @@ describe('List.Basic', () => {
 
       rerender(genNode({ ...props, itemHeight: 20 }));
       expect(getFiller(container)).toHaveStyle({ height: '2000px' });
+    });
+
+    it('uses measured heights once they differ from the estimate', async () => {
+      const { container } = genList({ itemHeight: 10, height: 40, data: genData(100) });
+      await act(async () => {
+        onLibResize([{ target: getInner(container) }]);
+        await Promise.resolve();
+      });
+      // Six initially rendered rows measure 20px, the rest are still estimated.
+      expect(getFiller(container).style.height).toBe('1060px');
+      expect(container.querySelectorAll('li')).toHaveLength(4);
     });
 
     it('work', async () => {

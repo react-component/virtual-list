@@ -138,10 +138,17 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
 
   // ================================= MISC =================================
   const useVirtual = !!(virtual !== false && height && itemHeight);
-  const containerHeight = React.useMemo(
-    () => Object.values(heights.maps).reduce((total, curr) => total + curr, 0),
-    [heights.id, heights.maps],
-  );
+  const { containerHeight, uniform } = React.useMemo(() => {
+    let total = 0;
+    let sameHeight = true;
+    Object.values(heights.maps).forEach((value) => {
+      total += value;
+      if (value !== itemHeight) {
+        sameHeight = false;
+      }
+    });
+    return { containerHeight: total, uniform: sameHeight };
+  }, [heights.id, heights.maps, itemHeight]);
   const inVirtual =
     useVirtual &&
     data &&
@@ -222,6 +229,22 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
       };
     }
 
+    // With uniform integer heights we can locate the visible rows directly.
+    // Keep the scan for fractional heights to preserve accumulated rounding.
+    const totalHeight = mergedData.length * itemHeight;
+    if (uniform && Number.isInteger(itemHeight) && itemHeight > 0 && offsetTop <= totalHeight) {
+      // Include the row ending at the top edge. At the bottom edge include
+      // the first row ending strictly below the viewport, plus one for motion.
+      const first = Math.max(0, Math.ceil(offsetTop / itemHeight) - 1);
+      const last = Math.max(0, Math.floor((offsetTop + height) / itemHeight));
+      return {
+        scrollHeight: totalHeight,
+        start: first,
+        end: Math.min(last + 1, mergedData.length - 1),
+        offset: first * itemHeight,
+      };
+    }
+
     let itemTop = 0;
     let startIndex: number;
     let startOffset: number;
@@ -269,7 +292,16 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
       end: endIndex,
       offset: startOffset,
     };
-  }, [inVirtual, useVirtual, offsetTop, mergedData, heightUpdatedMark, height, itemHeight]);
+  }, [
+    inVirtual,
+    useVirtual,
+    offsetTop,
+    mergedData,
+    heightUpdatedMark,
+    height,
+    itemHeight,
+    uniform,
+  ]);
 
   rangeRef.current.start = start;
   rangeRef.current.end = end;
