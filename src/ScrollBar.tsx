@@ -73,7 +73,7 @@ const ScrollBar = React.forwardRef<ScrollBarRef, ScrollBarProps>((props, ref) =>
 
   // ======================= Visible ========================
   const isOptional = typeof showScrollBar !== 'boolean';
-  const [optionalVisible, setVisible] = React.useState(true);
+  const [optionalVisible, setOptionalVisible] = React.useState(true);
   const visible = isOptional ? optionalVisible : showScrollBar;
   const visibleRef = React.useRef(optionalVisible);
   const visibleTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -84,11 +84,11 @@ const ScrollBar = React.forwardRef<ScrollBarRef, ScrollBarProps>((props, ref) =>
     // Setting `true` again on every scroll would still make React schedule an update.
     if (!visibleRef.current) {
       visibleRef.current = true;
-      setVisible(true);
+      setOptionalVisible(true);
     }
     visibleTimeoutRef.current = setTimeout(() => {
       visibleRef.current = false;
-      setVisible(false);
+      setOptionalVisible(false);
     }, 3000);
   }, [isOptional]);
 
