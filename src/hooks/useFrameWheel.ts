@@ -4,6 +4,7 @@ import isFF from '../utils/isFirefox';
 import useOriginScroll from './useOriginScroll';
 
 interface FireFoxDOMMouseScrollEvent {
+  ctrlKey: boolean;
   detail: number;
   preventDefault: VoidFunction;
 }
@@ -80,7 +81,7 @@ export default function useFrameWheel(
   const wheelDirectionCleanRef = useRef<number>(null);
 
   function onWheel(event: WheelEvent) {
-    if (!inVirtual) return;
+    if (!inVirtual || event.ctrlKey) return;
 
     // Wait for 2 frame to clean direction
     raf.cancel(wheelDirectionCleanRef.current);
@@ -119,7 +120,7 @@ export default function useFrameWheel(
 
   // A patch for firefox
   function onFireFoxScroll(event: FireFoxDOMMouseScrollEvent) {
-    if (!inVirtual) return;
+    if (!inVirtual || event.ctrlKey) return;
 
     isMouseScrollRef.current = event.detail === wheelValueRef.current;
   }

@@ -80,6 +80,26 @@ describe('List.Firefox-Scroll', () => {
     expect(firefoxPreventDefault).toHaveBeenCalledTimes(1);
   });
 
+  it('ignores Ctrl+wheel in the Firefox pixel and scroll speed handlers', () => {
+    const { container } = genList({ itemHeight: 20, height: 100, data: genData(100) });
+    const holder = container.querySelector('ul');
+    const zoom = new MouseEvent('MozMousePixelScroll', {
+      ctrlKey: true,
+      cancelable: true,
+      detail: 3,
+    });
+
+    act(() => {
+      holder.dispatchEvent(new WheelEvent('wheel', { deltaY: 3 }));
+      holder.dispatchEvent(zoom);
+      holder.dispatchEvent(new MouseEvent('DOMMouseScroll', { ctrlKey: true, detail: 3 }));
+      jest.runAllTimers();
+    });
+
+    expect(zoom.defaultPrevented).toBe(false);
+    expect(holder.scrollTop).toBe(3);
+  });
+
   it('should call preventDefault on MozMousePixelScroll', () => {
     const preventDefault = jest.fn();
     const { container } = genList({ itemHeight: 20, height: 100, data: genData(100) });
@@ -116,7 +136,12 @@ describe('List.Firefox-Scroll', () => {
   it('should not call preventDefault on MozMousePixelScroll when scrolling down at bottom boundary', () => {
     const preventDefault = jest.fn();
     const listRef = React.createRef();
-    const { container } = genList({ itemHeight: 20, height: 100, data: genData(100), ref: listRef });
+    const { container } = genList({
+      itemHeight: 20,
+      height: 100,
+      data: genData(100),
+      ref: listRef,
+    });
     const ulElement = container.querySelector('ul');
     // scroll to bottom
     act(() => {
