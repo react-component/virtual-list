@@ -588,6 +588,104 @@ describe('List.Scroll', () => {
       expect(scrollbar).not.toBeVisible();
     });
 
+    it('syncs scrollbar visibility when showScrollBar changes', async () => {
+      const props = {
+        itemHeight: 20,
+        height: 100,
+        data: genData(100),
+        showScrollBar: false,
+      };
+      const { container, rerender } = genList(props);
+      const getScrollbar = () => container.querySelector('.rc-virtual-list-scrollbar-vertical');
+
+      expect(getScrollbar()).not.toHaveClass('rc-virtual-list-scrollbar-visible');
+
+      rerender(genNode({ ...props, showScrollBar: true }));
+      expect(getScrollbar()).toHaveClass('rc-virtual-list-scrollbar-visible');
+
+      rerender(genNode(props));
+      expect(getScrollbar()).not.toHaveClass('rc-virtual-list-scrollbar-visible');
+
+      rerender(genNode({ ...props, showScrollBar: 'optional' }));
+      expect(getScrollbar()).toHaveClass('rc-virtual-list-scrollbar-visible');
+
+      await act(async () => {
+        jest.advanceTimersByTime(3000);
+      });
+      expect(getScrollbar()).not.toHaveClass('rc-virtual-list-scrollbar-visible');
+    });
+
+    it.each([false, true])(
+      'restarts optional visibility after showScrollBar is set to %s',
+      async (showScrollBar) => {
+        const props = {
+          itemHeight: 20,
+          height: 100,
+          data: genData(100),
+          showScrollBar: 'optional',
+        };
+        const { container, rerender } = genList(props);
+        const scrollbar = container.querySelector('.rc-virtual-list-scrollbar-vertical');
+        const isVisible = () => scrollbar.classList.contains('rc-virtual-list-scrollbar-visible');
+        const wait = (ms) => act(async () => jest.advanceTimersByTime(ms));
+
+        await wait(1000);
+        expect(scrollbar).toBeVisible();
+        rerender(genNode({ ...props, showScrollBar }));
+        expect(isVisible()).toBe(showScrollBar);
+
+        await wait(3000);
+        expect(isVisible()).toBe(showScrollBar);
+        fireEvent.scroll(getHolder(container), { target: { scrollTop: 100 } });
+        expect(isVisible()).toBe(showScrollBar);
+
+        rerender(genNode(props));
+        expect(scrollbar).toBeVisible();
+        await wait(2999);
+        expect(scrollbar).toBeVisible();
+        await wait(1);
+        expect(scrollbar).not.toBeVisible();
+      },
+    );
+
+    it('shows a hidden optional scrollbar when showScrollBar becomes true', async () => {
+      const props = { itemHeight: 20, height: 100, data: genData(100), showScrollBar: 'optional' };
+      const { container, rerender } = genList(props);
+      const scrollbar = container.querySelector('.rc-virtual-list-scrollbar-vertical');
+
+      await act(async () => {
+        jest.advanceTimersByTime(3000);
+      });
+      expect(scrollbar).not.toBeVisible();
+
+      rerender(genNode({ ...props, showScrollBar: true }));
+      expect(scrollbar).toBeVisible();
+
+      rerender(genNode(props));
+      expect(scrollbar).toBeVisible();
+      await act(async () => {
+        jest.advanceTimersByTime(3000);
+      });
+      expect(scrollbar).not.toBeVisible();
+    });
+
+    it('clears the optional scrollbar hide timer on unmount', () => {
+      const schedule = jest.spyOn(window, 'setTimeout');
+      const cancel = jest.spyOn(window, 'clearTimeout');
+      try {
+        const { unmount } = genList({ itemHeight: 20, height: 100, data: genData(100) });
+        const index = schedule.mock.calls.findIndex(([, delay]) => delay === 3000);
+        expect(index).toBeGreaterThanOrEqual(0);
+
+        cancel.mockClear();
+        unmount();
+        expect(cancel).toHaveBeenCalledWith(schedule.mock.results[index].value);
+      } finally {
+        schedule.mockRestore();
+        cancel.mockRestore();
+      }
+    });
+
     describe('not show scrollbar when disabled virtual', () => {
       [
         { name: '!virtual', props: { virtual: false } },

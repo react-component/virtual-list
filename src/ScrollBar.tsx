@@ -1,5 +1,5 @@
 import { clsx } from 'clsx';
-import { raf, useEvent } from '@rc-component/util';
+import { raf, useEvent, useLayoutEffect } from '@rc-component/util';
 import * as React from 'react';
 import { getPageXY } from './hooks/useScrollDrag';
 
@@ -72,23 +72,27 @@ const ScrollBar = React.forwardRef<ScrollBarRef, ScrollBarProps>((props, ref) =>
   const thumbRef = React.useRef<HTMLDivElement>(null);
 
   // ======================= Visible ========================
-  const [visible, setVisible] = React.useState(showScrollBar);
-  const visibleRef = React.useRef(false);
+  const isOptional = typeof showScrollBar !== 'boolean';
+  const [optionalVisible, setOptionalVisible] = React.useState(true);
+  const visible = isOptional ? optionalVisible : showScrollBar;
+  const visibleRef = React.useRef(optionalVisible);
   const visibleTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  const delayHidden = () => {
-    if (showScrollBar === true || showScrollBar === false) return;
+  const delayHidden = React.useCallback(() => {
+    if (!isOptional) {
+      return;
+    }
     clearTimeout(visibleTimeoutRef.current);
     // Setting `true` again on every scroll would still make React schedule an update.
     if (!visibleRef.current) {
       visibleRef.current = true;
-      setVisible(true);
+      setOptionalVisible(true);
     }
     visibleTimeoutRef.current = setTimeout(() => {
       visibleRef.current = false;
-      setVisible(false);
+      setOptionalVisible(false);
     }, 3000);
-  };
+  }, [isOptional]);
 
   // ======================== Range =========================
   const enableScrollRange = scrollRange - containerSize || 0;
@@ -140,10 +144,7 @@ const ScrollBar = React.forwardRef<ScrollBarRef, ScrollBarProps>((props, ref) =>
       nextTop = pagePosition - rect.top - spinSize / 2;
     }
 
-    onScroll(
-      getScrollOffsetByThumbTop(nextTop, enableScrollRange, enableOffsetRange),
-      horizontal,
-    );
+    onScroll(getScrollOffsetByThumbTop(nextTop, enableScrollRange, enableOffsetRange), horizontal);
   };
 
   const onContainerMouseDown: React.MouseEventHandler = (e) => {
@@ -264,12 +265,12 @@ const ScrollBar = React.forwardRef<ScrollBarRef, ScrollBarProps>((props, ref) =>
     }
   }, [dragging]);
 
-  React.useEffect(() => {
+  useLayoutEffect(() => {
     delayHidden();
     return () => {
       clearTimeout(visibleTimeoutRef.current);
     };
-  }, [scrollOffset]);
+  }, [scrollOffset, delayHidden]);
 
   // ====================== Imperative ======================
   React.useImperativeHandle(ref, () => ({
