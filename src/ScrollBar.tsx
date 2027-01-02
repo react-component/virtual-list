@@ -162,16 +162,26 @@ const ScrollBar = React.forwardRef<ScrollBarRef, ScrollBarProps>((props, ref) =>
   const stateRef = React.useRef({ top, dragging, pageY: pageXY, startTop });
   stateRef.current = { top, dragging, pageY: pageXY, startTop };
 
-  const onThumbMouseDown = useEvent((e: React.MouseEvent | React.TouchEvent | TouchEvent) => {
-    setDragging(true);
-    setPageXY(getPageXY(e, horizontal));
-    setStartTop(stateRef.current.top);
+  const dragSource = React.useRef<number | 'mouse' | null>(null);
 
-    onStartMove();
+  const onThumbMouseDown = useEvent((e: React.MouseEvent | TouchEvent) => {
     e.stopPropagation();
     if (e.cancelable) {
       e.preventDefault();
     }
+
+    // A second contact must not take over an active drag.
+    if (dragSource.current !== null && ('touches' in e || dragSource.current !== 'mouse')) {
+      return;
+    }
+
+    const point = 'touches' in e ? (e.changedTouches?.[0] ?? e.touches[0]) : e;
+    dragSource.current = 'identifier' in point ? point.identifier : 'mouse';
+    setDragging(true);
+    setPageXY(getPageXY(point, horizontal));
+    setStartTop(stateRef.current.top);
+
+    onStartMove();
   });
 
   // ======================== Effect ========================
@@ -207,7 +217,25 @@ const ScrollBar = React.forwardRef<ScrollBarRef, ScrollBarProps>((props, ref) =>
     if (dragging) {
       let moveRafId: number;
 
+      const getDragPoint = (e: MouseEvent | TouchEvent) => {
+        if (!('changedTouches' in e)) {
+          return dragSource.current === 'mouse' ? e : null;
+        }
+        for (let i = 0; i < e.changedTouches.length; i += 1) {
+          const touch = e.changedTouches[i];
+          if (touch.identifier === dragSource.current) {
+            return touch;
+          }
+        }
+        return null;
+      };
+
       const onMouseMove = (e: MouseEvent | TouchEvent) => {
+        const point = getDragPoint(e);
+        if (!point) {
+          return;
+        }
+
         const {
           dragging: stateDragging,
           pageY: statePageY,
@@ -219,7 +247,7 @@ const ScrollBar = React.forwardRef<ScrollBarRef, ScrollBarProps>((props, ref) =>
         const scale = containerSize / (horizontal ? rect.width : rect.height);
 
         if (stateDragging) {
-          const offset = (getPageXY(e, horizontal) - statePageY) * scale;
+          const offset = (getPageXY(point, horizontal) - statePageY) * scale;
           let newTop = stateStartTop;
 
           if (!isLTR && horizontal) {
@@ -243,22 +271,31 @@ const ScrollBar = React.forwardRef<ScrollBarRef, ScrollBarProps>((props, ref) =>
         }
       };
 
-      const onMouseUp = () => {
-        setDragging(false);
-
-        onStopMove();
+      const onDragEnd = (e: MouseEvent | TouchEvent) => {
+        if (getDragPoint(e)) {
+          dragSource.current = null;
+          setDragging(false);
+          onStopMove();
+        }
       };
 
       window.addEventListener('mousemove', onMouseMove, { passive: true });
       window.addEventListener('touchmove', onMouseMove, { passive: true });
-      window.addEventListener('mouseup', onMouseUp, { passive: true });
-      window.addEventListener('touchend', onMouseUp, { passive: true });
+      window.addEventListener('mouseup', onDragEnd, { passive: true });
+      window.addEventListener('touchend', onDragEnd, { passive: true });
+      window.addEventListener('touchcancel', onDragEnd, { passive: true });
 
       return () => {
         window.removeEventListener('mousemove', onMouseMove);
         window.removeEventListener('touchmove', onMouseMove);
-        window.removeEventListener('mouseup', onMouseUp);
-        window.removeEventListener('touchend', onMouseUp);
+        window.removeEventListener('mouseup', onDragEnd);
+        window.removeEventListener('touchend', onDragEnd);
+        window.removeEventListener('touchcancel', onDragEnd);
+
+        // The scrollbar can disappear before the drag ends.
+        if (dragSource.current !== null) {
+          onStopMove();
+        }
 
         raf.cancel(moveRafId);
       };

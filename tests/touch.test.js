@@ -263,6 +263,129 @@ describe('List.Touch', () => {
     expect(preventDefault).toHaveBeenCalled();
   });
 
+  it('releases the scrollbar thumb when a touch is cancelled', () => {
+    const { container } = genList({ itemHeight: 20, height: 100, data: genData(100) });
+    const thumb = container.querySelector('.rc-virtual-list-scrollbar-thumb');
+    const holder = container.querySelector('.rc-virtual-list-holder');
+
+    const touch = { identifier: 0, pageY: 0 };
+    fireEvent.touchStart(thumb, { touches: [touch], changedTouches: [touch] });
+    expect(holder.style.pointerEvents).toBe('none');
+
+    const other = { identifier: 1 };
+    fireEvent.touchCancel(document.body, { touches: [touch], changedTouches: [other] });
+    expect(holder.style.pointerEvents).toBe('none');
+
+    fireEvent.touchCancel(thumb, { changedTouches: [touch] });
+    expect(holder.style.pointerEvents).toBe('');
+    expect(thumb).not.toHaveClass('rc-virtual-list-scrollbar-thumb-moving');
+
+    fireEvent.mouseMove(window, { clientY: 50 });
+    act(() => {
+      jest.runAllTimers();
+    });
+    expect(holder.scrollTop).toBe(0);
+  });
+
+  it.each(['touchEnd', 'touchCancel'])('keeps the other axis dragging after %s', (release) => {
+    const { container } = genList({
+      itemHeight: 20,
+      height: 100,
+      scrollWidth: 1000,
+      data: genData(100),
+    });
+    const holder = container.querySelector('.rc-virtual-list-holder');
+    const getThumb = (axis) =>
+      container.querySelector(
+        `.rc-virtual-list-scrollbar-${axis} .rc-virtual-list-scrollbar-thumb`,
+      );
+    const vertical = getThumb('vertical');
+    const horizontal = getThumb('horizontal');
+    const first = { identifier: 0, pageY: 0 };
+    const second = { identifier: 1, pageX: 0 };
+
+    fireEvent.touchStart(vertical, { touches: [first], changedTouches: [first] });
+    fireEvent.touchStart(horizontal, { touches: [first, second], changedTouches: [second] });
+    fireEvent[release](vertical, { touches: [second], changedTouches: [first] });
+    expect(horizontal.classList.contains('rc-virtual-list-scrollbar-thumb-moving')).toBe(true);
+    expect(holder.style.pointerEvents).toBe('none');
+
+    fireEvent.touchEnd(horizontal, { changedTouches: [second] });
+    expect(holder.style.pointerEvents).toBe('');
+  });
+
+  it('releases the holder when the dragged scrollbar is removed', () => {
+    const props = { itemHeight: 20, height: 100, data: genData(100) };
+    const { container, rerender } = genList({ ...props, scrollWidth: 1000 });
+    const thumb = container.querySelector(
+      '.rc-virtual-list-scrollbar-horizontal .rc-virtual-list-scrollbar-thumb',
+    );
+    const holder = container.querySelector('.rc-virtual-list-holder');
+
+    fireEvent.mouseDown(thumb);
+    expect(holder.style.pointerEvents).toBe('none');
+    rerender(
+      <List component="ul" itemKey="id" {...props}>
+        {({ id }) => <li>{id}</li>}
+      </List>,
+    );
+    expect(holder.style.pointerEvents).toBe('');
+  });
+
+  it.each([0, 1])(
+    'only releases a two-touch drag when its owner is cancelled (cancel %i)',
+    (index) => {
+      const { container } = genList({ itemHeight: 20, height: 100, data: genData(100) });
+      const thumb = container.querySelector('.rc-virtual-list-scrollbar-thumb');
+      const holder = container.querySelector('.rc-virtual-list-holder');
+      const first = { identifier: 0, pageY: 0 };
+      const second = { identifier: 1, pageY: 5 };
+
+      fireEvent.touchStart(thumb, { touches: [first], changedTouches: [first] });
+      fireEvent.touchStart(thumb, { touches: [first, second], changedTouches: [second] });
+      fireEvent.touchCancel(thumb, {
+        touches: [index === 0 ? second : first],
+        changedTouches: [index === 0 ? first : second],
+      });
+      expect(holder.style.pointerEvents).toBe(index === 0 ? '' : 'none');
+
+      if (index === 1) {
+        fireEvent.touchEnd(thumb, { changedTouches: [first] });
+        expect(holder.style.pointerEvents).toBe('');
+      }
+    },
+  );
+
+  it('tracks the thumb touch even when it is not first in the touch list', () => {
+    const { container } = genList({ itemHeight: 20, height: 100, data: genData(100) });
+    const thumb = container.querySelector('.rc-virtual-list-scrollbar-thumb');
+    const holder = container.querySelector('.rc-virtual-list-holder');
+    thumb.parentElement.getBoundingClientRect = () => ({ height: 100 });
+
+    const other = { identifier: 1, pageY: 80 };
+    const start = { identifier: 2, pageY: 0 };
+    const moved = { ...start, pageY: 40 };
+    fireEvent.touchStart(thumb, { touches: [other, start], changedTouches: [start] });
+    fireEvent.touchMove(thumb, { touches: [other, moved], changedTouches: [moved] });
+    act(() => {
+      jest.runAllTimers();
+    });
+    // Moving halfway along the 80px track scrolls halfway through the 1900px range.
+    expect(holder.scrollTop).toBe(950);
+  });
+
+  it('keeps a mouse drag active when an unrelated touch is cancelled', () => {
+    const { container } = genList({ itemHeight: 20, height: 100, data: genData(100) });
+    const thumb = container.querySelector('.rc-virtual-list-scrollbar-thumb');
+
+    fireEvent.mouseDown(thumb);
+    fireEvent.touchCancel(document.body, { changedTouches: [{ identifier: 0 }] });
+    expect(thumb).toHaveClass('rc-virtual-list-scrollbar-thumb-moving');
+
+    fireEvent.mouseUp(window);
+    expect(thumb).not.toHaveClass('rc-virtual-list-scrollbar-thumb-moving');
+  });
+
   describe('scrollbar touch during a momentum scroll', () => {
     // While a fling is running the browser dispatches touchstart with cancelable=false
     function dispatchUncancelableTouchStart(element) {

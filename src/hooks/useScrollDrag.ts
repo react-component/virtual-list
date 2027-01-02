@@ -6,7 +6,7 @@ export function smoothScrollOffset(offset: number) {
 }
 
 export function getPageXY(
-  e: React.MouseEvent | React.TouchEvent | MouseEvent | TouchEvent,
+  e: React.MouseEvent | React.TouchEvent | MouseEvent | TouchEvent | Touch,
   horizontal: boolean,
 ) {
   const obj = 'touches' in e ? e.touches[0] : e;
