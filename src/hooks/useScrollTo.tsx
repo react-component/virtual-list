@@ -85,10 +85,13 @@ export default function useScrollTo<T>(
       collectHeight();
 
       const { targetAlign, originAlign, offset: rawOffset } = syncState;
-      const index =
-        syncState.index >= 0
-          ? syncState.index
-          : data.findIndex((item) => getKey(item) === syncState.key);
+      // A data update can move an existing key between measurement passes.
+      // Keep the cached index only while it still identifies the target.
+      let { index } = syncState;
+      const { key } = syncState;
+      if (key !== undefined && (index < 0 || index >= data.length || getKey(data[index]) !== key)) {
+        index = data.findIndex((item) => getKey(item) === key);
+      }
       const mergedAlign = targetAlign || originAlign;
       const offset = getOffset(rawOffset, { getSize, align: mergedAlign });
 
@@ -221,8 +224,9 @@ export default function useScrollTo<T>(
       if ('index' in arg) {
         ({ index } = arg);
       } else {
+        // Resolve against the data committed with this scroll request.
         key = arg.key;
-        index = data.findIndex((item) => getKey(item) === key);
+        index = -1;
       }
 
       const { offset: rawOffset = 0 } = arg;

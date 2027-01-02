@@ -235,6 +235,62 @@ describe('List.Scroll', () => {
       },
     );
 
+    it.each([
+      [{ key: '30' }, 69],
+      [{ index: 30 }, 30],
+    ])('resolves %j against the reordered list in the same update', (target, index) => {
+      const ref = React.createRef();
+      const data = genData(100);
+      const props = { itemHeight: 20, height: 100, ref };
+      const { container, rerender } = render(genNode({ ...props, data }));
+
+      act(() => {
+        ref.current.scrollTo({ ...target, align: 'top', offset: 10 });
+        rerender(genNode({ ...props, data: data.slice().reverse() }));
+      });
+
+      expect(container.querySelector('ul').scrollTop).toBe(index * 20 - 10);
+    });
+
+    it.each([0, 90])(
+      'rechecks a numeric key previously at index %i during measurement',
+      (oldIndex) => {
+        const ref = React.createRef();
+        const data = genData(100).map((_, id) => ({ id: id - oldIndex }));
+        const next = data.slice(oldIndex, oldIndex + 10);
+        next.unshift({ id: -2 }, { id: -1 });
+
+        function Demo() {
+          const [phase, setPhase] = React.useState(0);
+          React.useLayoutEffect(() => {
+            if (phase === 1) {
+              setPhase(2);
+            }
+          }, [phase]);
+          return (
+            <>
+              <button
+                onClick={() => {
+                  setPhase(1);
+                  ref.current.scrollTo({ key: 0, align: 'top' });
+                }}
+              />
+              {genNode({
+                itemHeight: 20,
+                height: 100,
+                data: phase === 2 ? next : data,
+                ref,
+              })}
+            </>
+          );
+        }
+
+        const { container } = render(<Demo />);
+        fireEvent.click(container.querySelector('button'));
+        expect(container.querySelector('ul').scrollTop).toBe(40);
+      },
+    );
+
     it('retries key scroll when data changes after layout', () => {
       const ref = React.createRef();
 
