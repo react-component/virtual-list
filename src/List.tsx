@@ -158,6 +158,7 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
 
   const [offsetTop, setOffsetTop] = useState(0);
   const [offsetLeft, setOffsetLeft] = useState(0);
+  const offsetLeftRef = useRef(0);
   const [scrollMoving, setScrollMoving] = useState(false);
 
   const onScrollbarStartMove = () => {
@@ -350,25 +351,44 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
   );
 
   // ================================ Scroll ================================
-  const getVirtualScrollInfo = () => ({
-    x: isRTL ? -offsetLeft : offsetLeft,
-    y: offsetTop,
-  });
+  const maxLeft = Math.max(0, (scrollWidth || 0) - size.width);
+  const committedScrollRef = useRef({ isRTL, offsetTop, maxLeft });
+  useLayoutEffect(() => {
+    committedScrollRef.current = { isRTL, offsetTop, maxLeft };
+  }, [isRTL, offsetTop, maxLeft]);
 
-  const lastVirtualScrollInfoRef = useRef(getVirtualScrollInfo());
+  function getVirtualScrollInfo() {
+    const left = offsetLeftRef.current;
+    const { isRTL: rtl, offsetTop: y } = committedScrollRef.current;
+    return { x: rtl ? -left : left, y };
+  }
 
-  const triggerScroll = useEvent((params?: { x?: number; y?: number }) => {
+  const lastVirtualScrollInfoRef = useRef<ScrollInfo>({ x: 0, y: 0 });
+
+  const syncScrollLeft = React.useCallback((left: number, silent = false) => {
+    const nextLeft = Math.min(Math.max(left, 0), committedScrollRef.current.maxLeft);
+    // A nested scroll event can run before React commits the horizontal offset.
+    offsetLeftRef.current = nextLeft;
+    if (silent) {
+      // Keep any pending vertical notification.
+      const { y } = lastVirtualScrollInfoRef.current;
+      lastVirtualScrollInfoRef.current = { x: getVirtualScrollInfo().x, y };
+    }
+    setOffsetLeft(nextLeft);
+  }, []);
+
+  const triggerScroll = useEvent(() => {
     if (onVirtualScroll) {
-      const nextInfo = { ...getVirtualScrollInfo(), ...params };
+      const nextInfo = getVirtualScrollInfo();
 
       // Trigger when offset changed
       if (
         lastVirtualScrollInfoRef.current.x !== nextInfo.x ||
         lastVirtualScrollInfoRef.current.y !== nextInfo.y
       ) {
-        onVirtualScroll(nextInfo);
-
+        // The callback may update the position again via scrollTo.
         lastVirtualScrollInfoRef.current = nextInfo;
+        onVirtualScroll(nextInfo);
       }
     }
   });
@@ -378,7 +398,7 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
 
     if (horizontal) {
       flushSync(() => {
-        setOffsetLeft(newOffset);
+        syncScrollLeft(newOffset);
       });
       triggerScroll();
     } else {
@@ -398,23 +418,11 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
     triggerScroll();
   }
 
-  const keepInHorizontalRange = (nextOffsetLeft: number) => {
-    let tmpOffsetLeft = nextOffsetLeft;
-    const max = !!scrollWidth ? scrollWidth - size.width : 0;
-    tmpOffsetLeft = Math.max(tmpOffsetLeft, 0);
-    tmpOffsetLeft = Math.min(tmpOffsetLeft, max);
-
-    return tmpOffsetLeft;
-  };
-
   const onWheelDelta: Parameters<typeof useFrameWheel>[6] = useEvent((offsetXY, fromHorizontal) => {
     if (fromHorizontal) {
       flushSync(() => {
-        setOffsetLeft((left) => {
-          const nextOffsetLeft = left + (isRTL ? -offsetXY : offsetXY);
-
-          return keepInHorizontalRange(nextOffsetLeft);
-        });
+        const delta = committedScrollRef.current.isRTL ? -offsetXY : offsetXY;
+        syncScrollLeft(offsetLeftRef.current + delta);
       });
 
       triggerScroll();
@@ -504,12 +512,11 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
 
   // Sync scroll left, including a reset when horizontal scrolling is removed.
   useLayoutEffect(() => {
-    if (scrollWidth || offsetLeft) {
-      const newOffsetLeft = keepInHorizontalRange(offsetLeft);
-      setOffsetLeft(newOffsetLeft);
-      triggerScroll({ x: newOffsetLeft });
+    if (scrollWidth || offsetLeftRef.current) {
+      syncScrollLeft(offsetLeftRef.current);
+      triggerScroll();
     }
-  }, [size.width, scrollWidth]);
+  }, [size.width, scrollWidth, syncScrollLeft, triggerScroll]);
 
   // ================================= Ref ==================================
   const delayHideScrollBar = () => {
@@ -542,7 +549,7 @@ export function RawList<T>(props: ListProps<T>, ref: React.Ref<ListRef>) {
       if (isPosScroll(config)) {
         // Scroll X
         if (config.left !== undefined) {
-          setOffsetLeft(keepInHorizontalRange(config.left));
+          syncScrollLeft(config.left, true);
         }
 
         // Scroll Y
